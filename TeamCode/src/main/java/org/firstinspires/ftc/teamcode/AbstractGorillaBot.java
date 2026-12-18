@@ -3,18 +3,22 @@ package org.firstinspires.ftc.teamcode;
 import static org.firstinspires.ftc.robotcore.external.navigation.AngleUnit.DEGREES;
 import static org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit.INCH;
 
+import com.pedropathing.follower.Follower;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 
 import org.firstinspires.ftc.gorillacoder.AbstractBasicBot;
 import org.firstinspires.ftc.gorillacoder.BotTask;
+import org.firstinspires.ftc.gorillacoder.GobildaPinpointTask;
+import org.firstinspires.ftc.gorillacoder.PedroPathingAutoTask;
 import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
+import org.firstinspires.ftc.teamcode.pedro.GorillaGobildaWoodFloorDriveConstants;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @SuppressWarnings("unused")
-@Autonomous( name="Gorilla Pedro Auto", preselectTeleOp = "GorillaDriveBot")
-public class GorillaPedroAutoBot extends AbstractBasicAutoBot {
+public class AbstractGorillaBot extends AbstractBasicBot {
 
     protected double lastDriveModeSwitchTime = getRuntime();
 
@@ -29,8 +33,9 @@ public class GorillaPedroAutoBot extends AbstractBasicAutoBot {
         telemetry.addData("Status", "%s alliance running %s", alliance, runtime);
         telemetry.addData("Camera", "%s %s", visionTask.portalLeft.getCameraState() , visionTask.portalRight.getCameraState());
     }
+
     @Override
-    protected GorillaPedroAutoBot configureAprilTagProcessors() {
+    protected AbstractGorillaBot configureAprilTagProcessors() {
         visionTask.atpBuilderLeft. setCameraPose(cameraPositionLeft,  cameraOrientationLeft);
         visionTask.atpBuilderRight.setCameraPose(cameraPositionRight, cameraOrientationRight);
 
@@ -39,15 +44,20 @@ public class GorillaPedroAutoBot extends AbstractBasicAutoBot {
 
     @Override
     protected List<BotTask<AbstractBasicBot>> getTasks() {
-        List<BotTask<AbstractBasicBot>> result = super.getTasks();
-
-        result.add((pinpointTask));
+        @SuppressWarnings("UnnecessaryLocalVariable")
+        List<BotTask<AbstractBasicBot>> result = new ArrayList<>( List.of(
+            pinpointTask,
+            visionTask,
+            bulkReadTask,
+            new TelemetryTask()
+        ));
 
         return result;
     }
 
-    protected AbstractBasicAutoBot configureBot() {
+    protected AbstractBasicBot configureBot() {
         super.configureBot();
+
         return this;
     }
 
@@ -59,6 +69,11 @@ public class GorillaPedroAutoBot extends AbstractBasicAutoBot {
         cameraOrientationRight = new YawPitchRollAngles(DEGREES, 0, -90, 0, 0);
     }
 
-    // TBD: protected PedroPathingAutoTask<AbstractBasicDriveBot> pedroTask = new PedroPathingAutoTask<AbstractBasicDriveBot>(poses);
+    // TODO: Move to AbstractGorillaBot (shared code for all Gorilla Bots, both auto and teleop).
+    protected GobildaPinpointTask<AbstractBasicBot> pinpointTask = new GobildaPinpointTask<>();
 
-} // class GorillaPedroAutoBot
+    protected Follower follower;
+
+    protected PedroPathingAutoTask<AbstractBasicBot> pedroTask;
+
+} // class AbstractGorillaBot
