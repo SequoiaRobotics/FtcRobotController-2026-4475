@@ -32,4 +32,16 @@ public class Tuning {
     public static Procedure tests() {
         return new Tests(hardwareMap -> new Mecanum(hardwareMap, Constants.drivetrainConfig), (hardwareMap -> new PinpointLocalizer(hardwareMap, Constants.localizerConfig)), () -> new Foresight(Constants.foresightConfig));
     }
+
+    // 4. Testing of constants
+    @Tuner
+    public static Procedure tests() {
+        return new Tests(
+            hardwareMap -> new Mecanum(hardwareMap,           GorillaGobildaWoodFloorDriveConstants.drivetrainConfig),
+            hardwareMap -> new PinpointLocalizer(hardwareMap, GorillaGobildaWoodFloorDriveConstants.pinpointConfig),
+            () -> new Foresight(GorillaGobildaWoodFloorDriveConstants.foresightConfig)
+        );
+    }
+
+
 }
