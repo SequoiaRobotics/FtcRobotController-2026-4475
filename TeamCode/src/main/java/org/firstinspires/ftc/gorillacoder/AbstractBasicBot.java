@@ -24,11 +24,11 @@ import java.util.Map;
 import java.util.TreeSet;
 
 @SuppressWarnings("unused")
-public abstract class AbstractBasicDriveBot extends AbstractOpMode<AbstractBasicDriveBot> {
+public abstract class AbstractBasicBot extends AbstractOpMode<AbstractBasicBot> {
 
     protected abstract void readGamePad();
 
-    public abstract static class BasicDriveTask extends AbstractBotTask<AbstractBasicDriveBot> {
+    public abstract static class BasicTask extends AbstractBotTask<AbstractBasicBot> {
     }
 
     protected abstract void updateTelemetry();
@@ -74,7 +74,7 @@ public abstract class AbstractBasicDriveBot extends AbstractOpMode<AbstractBasic
         String result  =  String.format(Locale.US, "x:%.0f y:%.0f h:%.0f @:%d", x, y, heading, at);
 
         return result;
-    };
+    }
 
     protected String bearingFrom(AprilTagClusterDetection detection) {
         if (null == detection) {
@@ -91,14 +91,14 @@ public abstract class AbstractBasicDriveBot extends AbstractOpMode<AbstractBasic
         String result    = String.format(Locale.US, "b:%.2f e:%.2f r:%.2f\ny:%.2f p:%.2f", bearing, elevation, range, yaw, pitch);
 
         return result;
-    };
+    }
 
     protected void updateTelemetryLocations() {
         // TO DO: Show detections for each camera/tag in the order seen, most recent first.
         // This would be the most useful order for bot localization.
         // A task would do the same, throwing out detections that are "too old".
         // Too old should be determined by encoder distance traveled since the detection.
-        // Encoder distance traveled should be the some of all the encoders.
+        // Encoder distance traveled should be the sum of all the encoders.
         Comparator<String> tagComparator = Comparator.comparingInt(tagsOrder::get);
         TreeSet<String>    tagsAsSeen = new TreeSet<>(tagComparator);
 
@@ -137,7 +137,7 @@ public abstract class AbstractBasicDriveBot extends AbstractOpMode<AbstractBasic
     }
 
     //    protected class TelemetryTask extends TeleOpDriveTask {
-    public class TelemetryTask extends BasicDriveTask {
+    public class TelemetryTask extends BasicTask {
         @Override
         public TelemetryTask run() {
             updateTelemetry();
@@ -181,7 +181,7 @@ public abstract class AbstractBasicDriveBot extends AbstractOpMode<AbstractBasic
         return result;
     }
 
-    protected AbstractBasicDriveBot configureBot() {
+    protected AbstractBasicBot configureBot() {
         super.configureBot();
 
         telemetry.log().setCapacity(100);
@@ -225,7 +225,7 @@ public abstract class AbstractBasicDriveBot extends AbstractOpMode<AbstractBasic
     protected static Position           cameraPositionRight;
     protected static YawPitchRollAngles cameraOrientationRight;
 
-    protected VisionTaskMultiPortal<AbstractBasicDriveBot> visionTask   = new VisionTaskMultiPortal<>();
+    protected VisionTaskMultiPortal<AbstractBasicBot> visionTask   = new VisionTaskMultiPortal<>();
 
     public enum DriveMode {
         DRIVE_TANK,
@@ -234,36 +234,36 @@ public abstract class AbstractBasicDriveBot extends AbstractOpMode<AbstractBasic
     }
     protected static final DriveMode DRIVE_ARCADE = DriveMode.DRIVE_POV;
 
-    protected Map<DriveMode, AbstractDriveTask<AbstractBasicDriveBot>> driveTasks  = new HashMap<>();
+    protected Map<DriveMode, AbstractDriveTask<AbstractBasicBot>> driveTasks  = new HashMap<>();
     protected Map<DriveMode, DriveMode> nextDriveModeFor = new HashMap<>();
 
-    protected BulkReadTask<AbstractBasicDriveBot>          bulkReadTask   = new BulkReadTask<>();
-    protected DriveMode                                    driveMode      = DriveMode.DRIVE_POV;
-    protected DrivePovTask<AbstractBasicDriveBot>          drivePovTask   = new DrivePovTask<>();
+    protected BulkReadTask<AbstractBasicBot>          bulkReadTask   = new BulkReadTask<>();
+    public    DriveMode                               driveMode      = DriveMode.DRIVE_POV;
+    protected DrivePovTask<AbstractBasicBot>          drivePovTask   = new DrivePovTask<>();
 
-    protected DriveTankTask<AbstractBasicDriveBot>         driveTankTask  = new DriveTankTask<>();
+    protected DriveTankTask<AbstractBasicBot>         driveTankTask  = new DriveTankTask<>();
 
-    protected DriveOmniTask<AbstractBasicDriveBot>         driveOmniTask  = new DriveOmniTask<>();
+    protected DriveOmniTask<AbstractBasicBot>         driveOmniTask  = new DriveOmniTask<>();
 
     {
-        nextDriveModeFor.put(DriveMode.DRIVE_TANK, DriveMode.DRIVE_POV);
-        nextDriveModeFor.put(DriveMode.DRIVE_POV,  DriveMode.DRIVE_OMNI);
-        nextDriveModeFor.put(DriveMode.DRIVE_OMNI, DriveMode.DRIVE_TANK);
+        nextDriveModeFor.put(DriveMode.DRIVE_OMNI, DriveMode.DRIVE_POV);
+        nextDriveModeFor.put(DriveMode.DRIVE_POV,  DriveMode.DRIVE_TANK);
+        nextDriveModeFor.put(DriveMode.DRIVE_TANK, DriveMode.DRIVE_OMNI);
 
+        driveTasks.put(DriveMode.DRIVE_OMNI, driveOmniTask);
         driveTasks.put(DriveMode.DRIVE_TANK, driveTankTask);
         driveTasks.put(DriveMode.DRIVE_POV,  drivePovTask);
-        driveTasks.put(DriveMode.DRIVE_OMNI, driveOmniTask);
     }
 
     protected Follower follower;
 
-} // abstract class AbstractBasicDriveBot
+} // abstract class AbstractBasicBot
 
 /*
     Blob Processing ...
 
     @Override
-    protected GorillaDriveBot addVisionProcessors() {
+    protected GorillaBot addVisionProcessors() {
         // Need to:
         // - Create the right and left portal builders and set default config. VisionTask will do this. Bots can always override.
         // - Create the left and right april tag processor builders and set default config. VisionTask will do this. Bots can always override.

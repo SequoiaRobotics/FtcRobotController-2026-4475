@@ -1,6 +1,6 @@
 package org.firstinspires.ftc.teamcode;
 
-import static org.firstinspires.ftc.gorillacoder.AbstractBasicDriveBot.DriveMode.DRIVE_POV;
+import static org.firstinspires.ftc.gorillacoder.AbstractBasicBot.DriveMode.DRIVE_POV;
 import static org.firstinspires.ftc.robotcore.external.navigation.AngleUnit.DEGREES;
 import static org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit.INCH;
 
@@ -9,12 +9,8 @@ import com.qualcomm.ftccommon.configuration.RobotConfigFileManager;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
 
-import org.firstinspires.ftc.gorillacoder.AbstractBasicDriveBot;
-import org.firstinspires.ftc.gorillacoder.AbstractBasicTeleOpDriveBot;
+import org.firstinspires.ftc.gorillacoder.AbstractBasicBot;
 import org.firstinspires.ftc.gorillacoder.BotTask;
-import org.firstinspires.ftc.gorillacoder.GobildaPinpointTask;
-import org.firstinspires.ftc.robotcore.external.navigation.Position;
-import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 
 import java.util.AbstractMap;
 import java.util.Comparator;
@@ -25,7 +21,7 @@ import java.util.Map;
 
 @SuppressWarnings("unused")
 @TeleOp
-public class GorillaDriveBot extends AbstractBasicTeleOpDriveBot {
+public class GorillaBot extends AbstractGorillaBot {
 
     protected double lastDriveModeSwitchTime = getRuntime();
 
@@ -83,23 +79,21 @@ public class GorillaDriveBot extends AbstractBasicTeleOpDriveBot {
         telemetry.log().clear();
 
         String last = "duration:??? distance:???";
-        String location = "x:??? y:??? h:???";
-
-        if ( null != this.latestDetection && null != this.latestDetection.robotPose ) {
-
-            last = String.format(
-                Locale.US,
-                "duration:%d distance:???", // TO DO: distance from encoders since last detection
-                System.nanoTime() - this.latestDetectionAcquisitionTime
-            );
-        }
-        location = String.format(
+        String location = String.format(
             Locale.US,
             "x:%.2f y:%.2f h:%.2f",
             pinpointTask.getPosition().getX(INCH),
             pinpointTask.getPosition().getY(INCH),
             pinpointTask.getPosition().getHeading(DEGREES)
         );
+
+        if ( null != this.latestDetection && null != this.latestDetection.robotPose ) {
+            last = String.format(
+                Locale.US,
+                "duration:%d distance:???", // TO DO: distance from encoders since last detection
+                System.nanoTime() - this.latestDetectionAcquisitionTime
+            );
+        }
 
         telemetry.addData("Status", "%s alliance running %s", alliance, runtime);
         telemetry.addData("Last", "%s",      last);
@@ -150,9 +144,9 @@ public class GorillaDriveBot extends AbstractBasicTeleOpDriveBot {
                 mapping -> mapping.getValue().getConnectionInfo(),
                 Comparator.nullsLast(String::compareToIgnoreCase)
             ))
-            .forEach(mapping -> {
-                telemetry.addData(mapping.getKey(), mapping.getValue().getConnectionInfo());
-            });
+            .forEach(mapping ->
+                telemetry.addData( mapping.getKey(), mapping.getValue().getConnectionInfo() )
+            );
     }
 
     // TO DO: Move run state to AbstractOpMode.
@@ -170,23 +164,14 @@ public class GorillaDriveBot extends AbstractBasicTeleOpDriveBot {
     }
 
     @Override
-    protected GorillaDriveBot configureAprilTagProcessors() {
+    protected GorillaBot configureAprilTagProcessors() {
         visionTask.atpBuilderLeft. setCameraPose(cameraPositionLeft,  cameraOrientationLeft);
         visionTask.atpBuilderRight.setCameraPose(cameraPositionRight, cameraOrientationRight);
 
         return this;
     }
 
-    @Override
-    protected List<BotTask<AbstractBasicDriveBot>> getTasks() {
-        List<BotTask<AbstractBasicDriveBot>> result = super.getTasks();
-
-        result.add((pinpointTask));
-
-        return result;
-    }
-
-    protected AbstractBasicDriveBot configureBot() {
+    protected AbstractBasicBot configureBot() {
         super.configureBot();
 
 //        TBD: follower = GorillaDriveConstants.create(hardwareMap);
@@ -194,15 +179,35 @@ public class GorillaDriveBot extends AbstractBasicTeleOpDriveBot {
         return this;
     }
 
-    static {
-        cameraPositionLeft     = new Position(INCH, -6.5, 7., 10., 0);
-        cameraOrientationLeft  = new YawPitchRollAngles(DEGREES, 0, -90, 0, 0);
 
-        cameraPositionRight    = new Position(INCH,  6.5, 7., 10., 0);
-        cameraOrientationRight = new YawPitchRollAngles(DEGREES, 0, -90, 0, 0);
+    @Override
+    protected List<BotTask<AbstractBasicBot>> getTasks() {
+        super.getTasks();
+
+        List<BotTask<AbstractBasicBot>> result = super.getTasks();
+
+        result.addAll(List.of(
+            gamePadTask,
+            driveOmniTask // initially Omni drive mode. Other drive modes may be switched to later.
+        ));
+
+        return result;
     }
 
-    // TODO: Move to AbstractGorillaBot (shared code for all Gorilla Bots, both auto and teleop).
-    GobildaPinpointTask<AbstractBasicDriveBot> pinpointTask = new GobildaPinpointTask<>();
+    protected class GamePadTask extends BasicTask {
+        @Override
+        public GamePadTask run() {
+            DriveMode priorDriveMode = opMode.driveMode;
+            readGamePad();
+            if (priorDriveMode != opMode.driveMode) {
+                disable(driveTasks.get(priorDriveMode));
+                enable(driveTasks.get(opMode.driveMode));
+            }
 
-} // class GorillaDriveBot
+            return this;
+        }
+    } // protected class GamePadTask
+
+    protected GamePadTask gamePadTask = new GamePadTask();
+
+    } // class GorillaBot

@@ -7,7 +7,7 @@ import java.util.List;
 
 // BulkReadTask reads encoders (and other hub sensor pins) in bulk.
 @SuppressWarnings("unused")
-public class BulkReadTask<OpModeT extends AbstractOpMode<OpModeT>> extends AbstractDriveTask<OpModeT>  {
+public class BulkReadTask<OpModeT extends AbstractOpMode<OpModeT>> extends AbstractOpMode.AbstractOpModeTask<OpModeT>  {
 
     @Override
     public BulkReadTask<OpModeT> run() {
