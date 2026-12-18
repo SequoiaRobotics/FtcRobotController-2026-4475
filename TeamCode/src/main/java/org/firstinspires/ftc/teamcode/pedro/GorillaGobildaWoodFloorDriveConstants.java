@@ -15,13 +15,16 @@ import com.pedropathing.revhub.localizers.OTOSConfig;
 import com.pedropathing.revhub.localizers.OTOSLocalizer;
 import com.pedropathing.revhub.localizers.PinpointConfig;
 import com.pedropathing.revhub.localizers.PinpointLocalizer;
+import com.pedropathing.tuning.autotune.Procedure;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.teamcode.pedro.procedures.Tests;
 
 public class GorillaGobildaWoodFloorDriveConstants {
+
     public static MecanumConfig drivetrainConfig = new MecanumConfig(
         config -> {
             config.frontLeftName.set("Drive Front Left");
@@ -84,8 +87,9 @@ public class GorillaGobildaWoodFloorDriveConstants {
             c.naturalStrafeDeceleration.set(   39.000065875624685);
         }
     );
+
     public static Follower create(HardwareMap hardwareMap) {
-        OTOSLocalizer otosLocalizer = new OTOSLocalizer(hardwareMap, otosConfig);
+//        OTOSLocalizer otosLocalizer = new OTOSLocalizer(hardwareMap, otosConfig);
         return new Follower(
             new PinpointLocalizer(hardwareMap, pinpointConfig),
             new Mecanum(hardwareMap, drivetrainConfig),
