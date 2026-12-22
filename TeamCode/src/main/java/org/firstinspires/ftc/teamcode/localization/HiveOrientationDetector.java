@@ -1,153 +1,83 @@
-
 package org.firstinspires.ftc.teamcode.localization;
 
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
-
 import java.util.List;
+import java.util.Locale;
 
 public class HiveOrientationDetector {
-
-    // ============== HIVE ORIENTATION ============== //
-
-    public enum HiveSide {
-        AUDIENCE_UP,
-        SCORING_UP,
-        UNKNOWN
-    }
-
-    // Existing AprilTag processor from TeleOp or autonomous.
-    private final AprilTagProcessor processor;
-
+    public enum HiveSide { AUDIENCE_UP, SCORING_UP, UNKNOWN }
     private final String alliancePrefix;
+    private final double cameraHeight;
+    private final double heightFromX, heightFromY, heightFromZ;
     private HiveSide currentOrientation = HiveSide.UNKNOWN;
-    private AprilTagClusterDetection stableCluster = null;
+    private AprilTagClusterDetection stableCluster;
+    private static final double STABLE_HIVE_HEIGHT = 59.5;
+    private static final double HEIGHT_TOLERANCE = 4.0;
 
-    private static final double STABLE_ROLL_A = 0.0;   // Calibrate
-    private static final double STABLE_ROLL_B = 0.0;   // Calibrate
-    private static final double ROLL_TOLERANCE = 5.0;
+    // Compatibility for callers that have not supplied a mounting height yet.
+    public HiveOrientationDetector(AprilTagProcessor processor, boolean redAlliance) {
+        this(processor, redAlliance, 0.0);
+    }
 
+    public HiveOrientationDetector(AprilTagProcessor processor,
+                                   boolean redAlliance, double cameraHeight) {
+        this(processor, redAlliance, cameraHeight, -90.0, 0.0);
+    }
 
-    // ============== INITIALIZATION ============== //
-
-    public HiveOrientationDetector(
-            AprilTagProcessor processor,
-            boolean redAlliance) {
-
-        this.processor = processor;
+    // Angles must match CameraSession's setCameraPose values, in degrees.
+    // SDK 12's AprilTag builder uses intrinsic ZXZ (not general YPR's ZXY).
+    // Yaw does not affect vertical height. Assumes the robot is level.
+    public HiveOrientationDetector(AprilTagProcessor processor,
+                                   boolean redAlliance, double cameraHeight,
+                                   double cameraPitchDegrees, double cameraRollDegrees) {
         this.alliancePrefix = redAlliance ? "RED" : "BLUE";
+        this.cameraHeight = cameraHeight;
+        double pitch = Math.toRadians(cameraPitchDegrees);
+        double roll = Math.toRadians(cameraRollDegrees);
+        heightFromX = Math.sin(pitch) * Math.sin(roll);
+        heightFromY = Math.cos(pitch);
+        heightFromZ = -Math.sin(pitch) * Math.cos(roll);
     }
 
-
-
-    private double angleDifference(double a, double b) {
-        double difference = Math.toRadians(a - b);
-
-        return Math.toDegrees(Math.atan2(
-                Math.sin(difference),
-                Math.cos(difference)
-        ));
+    public double getHiveHeight(double cameraX, double cameraY, double cameraZ) {
+        // ftcPose is camera-relative: right, forward, up. Rotate into robot up.
+        return cameraHeight + heightFromX * cameraX
+                + heightFromY * cameraY + heightFromZ * cameraZ;
     }
 
-    public boolean isStable(double measuredRoll) {
-        return Math.abs(angleDifference(
-                measuredRoll, STABLE_ROLL_A
-        )) <= ROLL_TOLERANCE
-
-                || Math.abs(angleDifference(
-                measuredRoll, STABLE_ROLL_B
-        )) <= ROLL_TOLERANCE;
+    public boolean isAtRestingHeight(double measuredHiveHeight) {
+        return Math.abs(measuredHiveHeight - STABLE_HIVE_HEIGHT) <= HEIGHT_TOLERANCE;
     }
-
-    // ============== DETECT HIVE ORIENTATION ============== //
 
     public void update(List<AprilTagDetection> detections) {
-
-        HiveSide detectedSide = HiveSide.UNKNOWN;
-
-        // Reset the stable cluster every cycle to avoid stale data
         stableCluster = null;
-
+        currentOrientation = HiveSide.UNKNOWN;
+        if (detections == null) return;
         for (AprilTagDetection detection : detections) {
-
-            // Only process BIOBUZZ AprilTag clusters.
-            if (!(detection instanceof AprilTagClusterDetection)) {
-                continue;
-            }
-
+            if (!(detection instanceof AprilTagClusterDetection)) continue;
             AprilTagClusterDetection cluster = (AprilTagClusterDetection) detection;
+            if (cluster.ftcPose == null || cluster.metadata == null
+                    || cluster.metadata.name == null) continue;
+            String name = cluster.metadata.name.toUpperCase(Locale.ROOT);
+            if (!name.startsWith(alliancePrefix + " ")) continue;
 
-            if (cluster.ftcPose == null) {
-                continue;
-            }
+            double hiveHeight = getHiveHeight(
+                    cluster.ftcPose.x, cluster.ftcPose.y, cluster.ftcPose.z);
+            if (!isAtRestingHeight(hiveHeight)) continue;
 
-            if (cluster.metadata == null || cluster.metadata.name == null) {
-                continue;
-            }
-
-            String name = cluster.metadata.name.toUpperCase();
-
-            // Ignore the opposing alliance.
-            if (!name.startsWith(alliancePrefix + " ")) {
-                continue;
-            }
-
-            // Check whether this cluster is upright.
-            // Visible does not necessarily mean scorable.
-            double roll = cluster.ftcPose.roll;
-
-            if (!(isStable(roll))) {
-                continue;
-            }
-
-            HiveSide candidate;
-
-            if (name.contains("AUDIENCE")) {
-                candidate = HiveSide.AUDIENCE_UP;
-
-            } else if (name.contains("SCORING")) {
-                candidate = HiveSide.SCORING_UP;
-
-            } else {
-                continue;
-            }
-
-            // Contradictory observations should not produce
-            // a confident orientation.
-            if (detectedSide != HiveSide.UNKNOWN
-                    && detectedSide != candidate) {
-
-                currentOrientation = HiveSide.UNKNOWN;
-                stableCluster = null;
-                return;
-            }
-
-            detectedSide = candidate;
             stableCluster = cluster;
+            // Orientation is reported separately from the height-based eligibility.
+            if (name.contains("AUDIENCE")) currentOrientation = HiveSide.AUDIENCE_UP;
+            else if (name.contains("SCORING")) currentOrientation = HiveSide.SCORING_UP;
+            return;
         }
-
-        // UNKNOWN when no usable cluster was detected.
-        currentOrientation = detectedSide;
     }
 
-
-    // ============== STATUS METHODS ============== //
-
-    public HiveSide getOrientation() {
-        return currentOrientation;
-    }
-
-    public boolean isAudienceUp() {
-        return currentOrientation == HiveSide.AUDIENCE_UP;
-    }
-
-    public boolean isScoringUp() {
-        return currentOrientation == HiveSide.SCORING_UP;
-    }
-
-    public boolean hasValidObservation() {
-        return currentOrientation != HiveSide.UNKNOWN;
-    }
+    public HiveSide getOrientation() { return currentOrientation; }
+    public boolean isAudienceUp() { return currentOrientation == HiveSide.AUDIENCE_UP; }
+    public boolean isScoringUp() { return currentOrientation == HiveSide.SCORING_UP; }
+    public boolean hasValidObservation() { return stableCluster != null; }
     public AprilTagClusterDetection getStableCluster() { return stableCluster; }
 }

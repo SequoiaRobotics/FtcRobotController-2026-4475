@@ -4,6 +4,7 @@ import com.pedropathing.follower.Follower;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 import com.pedropathing.api.PoseFactory;
@@ -16,6 +17,11 @@ import static com.pedropathing.api.Paths.*;
 // Subsystems
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.TurretStationary;
+import org.firstinspires.ftc.teamcode.subsystems.TurretLocking;
+
+// Stored pose for TeleOp continuity
+import org.firstinspires.ftc.teamcode.movement.PoseStorage;
+import org.firstinspires.ftc.teamcode.movement.HiveTargets.Alliance;
 
 // Localization
 import android.util.Size;
@@ -32,10 +38,11 @@ public class AutonomousPurpleReign extends OpMode {
 
     // Path follower
     private Follower follower;
+    private boolean autoStarted = false;
 
     // Subsystems
     private Intake intake;
-    private TurretStationary turretStationary;
+    private TurretStationary turret;
 
     // Localization
     private CameraOdometryCorrector cameraCorrector;
@@ -43,7 +50,7 @@ public class AutonomousPurpleReign extends OpMode {
     private HiveOrientationDetector hiveOrientationDetectorCam2;
     private CameraSession camera1;
     private CameraSession camera2;
-    private static final boolean USE_VISION = false;
+    private static final boolean USE_VISION = true;
     private static final boolean USE_SECOND_CAMERA = false;
 
     // CAMERA 1 PLACEHOLDER OFFSETS
@@ -53,8 +60,8 @@ public class AutonomousPurpleReign extends OpMode {
     private static final double CAM1_UP = 13.5;
 
     private static final double CAM1_YAW = 0.0;
-    private static final double CAM1_PITCH = -90.0;
-    private static final double CAM1_ROLL = 0.0;
+    private static final double CAM1_PITCH = -45.0;
+    private static final double CAM1_ROLL = 90.0;
 
 
     // CAMERA 2 PLACEHOLDER OFFSETS
@@ -67,6 +74,7 @@ public class AutonomousPurpleReign extends OpMode {
     private static final double CAM2_PITCH = -90.0;
     private static final double CAM2_ROLL = 0.0;
 
+    private static final boolean TURRET_CAN_ROTATE = false;
 
     // Pose factory
     private final PoseFactory p = PoseFactory.degrees();
@@ -123,6 +131,7 @@ public class AutonomousPurpleReign extends OpMode {
     // State machines for autonomous
     private enum AutoState {
         DRIVE_TO_FIRST_SCORE,
+        WAIT_FOR_VISION,
         SCORE_FIRST,
         DRIVE_TO_COLLECT,
         COLLECT,
@@ -132,10 +141,6 @@ public class AutonomousPurpleReign extends OpMode {
         FINISHED
     }
 
-    private enum Alliance {
-        RED,
-        BLUE
-    }
 
     private enum AutoStrategy {
         TWO_TIP,
@@ -152,6 +157,9 @@ public class AutonomousPurpleReign extends OpMode {
                     : parkStartPoseBlue;
         }
 
+        if (selectedStrategy == AutoStrategy.VISION_PRELOAD) {
+            return selectedAlliance == Alliance.RED ? topStartPoseRed : bottomStartPoseBlue;
+        }
         return selectedAlliance == Alliance.RED
                 ? bottomStartPoseRed
                 : topStartPoseBlue;
@@ -162,6 +170,9 @@ public class AutonomousPurpleReign extends OpMode {
 
     // Maximum time to wait for flywheel readiness after arriving.
     private static final double FLYWHEEL_READY_TIMEOUT = 4.0;
+    private static final double VISION_PRELOAD_TIMEOUT_SECONDS = 10.0;
+    private boolean freshStableHive = false;
+    private String visionPreloadResult = "Waiting for arrival";
 
     // -1 means the waiting timer hasn't started.
     private long flywheelWaitStart = -1;
@@ -206,9 +217,9 @@ public class AutonomousPurpleReign extends OpMode {
 
     private Path redStartToParkPath() {
         return path(line(parkStartPoseRed, parkPoseRedGap)
-                .linear(parkStartPoseRed, parkPoseRedGap),
-        line(parkPoseRedGap, lowerParkPoseRed)
-                .linear(parkPoseRedGap, lowerParkPoseRed));
+                        .linear(parkStartPoseRed, parkPoseRedGap),
+                line(parkPoseRedGap, upperParkPoseRed)
+                        .linear(parkPoseRedGap, upperParkPoseRed));
     }
 
 
@@ -240,8 +251,8 @@ public class AutonomousPurpleReign extends OpMode {
     private Path blueStartToParkPath() {
         return path(line(parkStartPoseBlue, parkPoseBlueGap)
                         .linear(parkStartPoseBlue, parkPoseBlueGap),
-        line(parkPoseBlueGap, upperParkPoseBlue)
-                .linear(parkPoseBlueGap, upperParkPoseBlue));
+                line(parkPoseBlueGap, upperParkPoseBlue)
+                        .linear(parkPoseBlueGap, upperParkPoseBlue));
     }
 
 
@@ -285,9 +296,43 @@ public class AutonomousPurpleReign extends OpMode {
 
     // For the one-tip strategy, skip collection.
     private Path firstScoreToParkPath() {
+        if (selectedStrategy == AutoStrategy.VISION_PRELOAD) {
+            return selectedAlliance == Alliance.RED
+                    ? redTopScoreToParkPath() : blueBottomScoreToParkPath();
+        }
         return selectedAlliance == Alliance.RED
                 ? redBottomScoreToParkPath()
                 : blueTopScoreToParkPath();
+    }
+
+    private void updateTurretAim(Pose robotPose) {
+        if (!(turret instanceof TurretLocking)) return;
+        TurretLocking rotating = (TurretLocking) turret;
+        HiveTargets.Hive target;
+        switch (autoState) {
+            case DRIVE_TO_FIRST_SCORE:
+            case WAIT_FOR_VISION:
+            case SCORE_FIRST:
+                boolean firstIsTop = selectedAlliance == Alliance.BLUE;
+                if (selectedStrategy == AutoStrategy.VISION_PRELOAD) {
+                    firstIsTop = selectedAlliance == Alliance.RED;
+                }
+                target = firstIsTop ? HiveTargets.top(selectedAlliance)
+                        : HiveTargets.bottom(selectedAlliance);
+                break;
+            case DRIVE_TO_SECOND_SCORE:
+            case SCORE_SECOND:
+                target = selectedAlliance == Alliance.RED
+                        ? HiveTargets.top(selectedAlliance) : HiveTargets.bottom(selectedAlliance);
+                break;
+            default:
+                rotating.disableRotation();
+                return;
+        }
+        rotating.setFieldTarget(target.x, target.y);
+        rotating.update(robotPose);
+        telemetry.addData("Aiming at", target);
+        telemetry.addData("Turret target limited", rotating.isTargetLimited());
     }
 
     // For the park-only strategy, never approach the Hive.
@@ -300,13 +345,22 @@ public class AutonomousPurpleReign extends OpMode {
 
 
     public void init() {
+        PoseStorage.clear();
+        autoStarted = false;
         // Create follower and set initial pose
         follower = Constants.create(hardwareMap);
         follower.setPose(bottomStartPoseRed);
 
         // Initialize the turret and intake when ready
         intake = new Intake(hardwareMap);
-        turretStationary = new TurretStationary(hardwareMap);
+        if (TURRET_CAN_ROTATE) {
+            turret = new TurretLocking(hardwareMap);
+        }
+        else {
+            turret = new TurretStationary(hardwareMap);
+        }
+
+        turret.closeBlocker();
 
         // Create cameras / orientation detectors
         if (USE_VISION) {
@@ -330,8 +384,21 @@ public class AutonomousPurpleReign extends OpMode {
     }
 
 
+    private void updateTurretReference() {
+        if (!(turret instanceof TurretLocking)) return;
+        TurretLocking rotating = (TurretLocking) turret;
+        if (gamepad1.squareWasPressed()) rotating.confirmForwardZero();
+        if (gamepad1.triangleWasPressed()) rotating.confirmSavedReference();
+        telemetry.addLine("INIT only: Square = turret aligned forward; Triangle = reuse encoder zero");
+        telemetry.addLine("After hub restart/reset: physically align forward and use Square");
+        telemetry.addData("Turret reference confirmed", rotating.isReferenced());
+        telemetry.addData("Saved turret zero available", rotating.hasSavedReference());
+        telemetry.addData("Turret angle", rotating.getCurrentAngle());
+    }
+
     @Override
     public void init_loop() {
+        updateTurretReference();
 
         boolean left = gamepad1.dpad_left;
         boolean right = gamepad1.dpad_right;
@@ -375,29 +442,41 @@ public class AutonomousPurpleReign extends OpMode {
     @Override
     public void start() {
 
+        if (turret instanceof TurretLocking
+                && !((TurretLocking) turret).isReferenced()) {
+            telemetry.addLine("Confirm turret zero during INIT, then restart.");
+            telemetry.update();
+            requestOpModeStop();
+            return;
+        }
+
         // Reset localization to the chosen physical starting pose.
-         follower.setPose(selectedStartPose());
+        follower.setPose(selectedStartPose());
+        autoStarted = true;
+        PoseStorage.save(follower.pose(), selectedAlliance);
 
-         if (selectedStrategy == AutoStrategy.PARK_ONLY) {
-             follower.follow(directParkPath());
-             setState(AutoState.DRIVE_TO_PARK);
+        if (selectedStrategy == AutoStrategy.PARK_ONLY) {
+            follower.follow(directParkPath());
+            setState(AutoState.DRIVE_TO_PARK);
 
-         } else {
-             // Both scoring strategies begin at the first Hive.
-             follower.follow(firstScorePath());
-             setState(AutoState.DRIVE_TO_FIRST_SCORE);
-         }
+        } else {
+            // Both scoring strategies begin at the first Hive.
+            follower.follow(firstScorePath());
+            setState(AutoState.DRIVE_TO_FIRST_SCORE);
+        }
 
-         if (USE_VISION) {
-             // Only initialize hive orientation detectors after the alliance color is CONFIRMED
-             hiveOrientationDetectorCam1 = new HiveOrientationDetector(
-                     camera1.processor, selectedAlliance == Alliance.RED);
+        if (USE_VISION) {
+            // Only initialize hive orientation detectors after the alliance color is CONFIRMED
+            hiveOrientationDetectorCam1 = new HiveOrientationDetector(
+                    camera1.processor, selectedAlliance == Alliance.RED,
+                    CAM1_UP, CAM1_PITCH, CAM1_ROLL);
 
-             if (USE_SECOND_CAMERA) {
-                 hiveOrientationDetectorCam2 = new HiveOrientationDetector(
-                         camera2.processor, selectedAlliance == Alliance.RED);
-             }
-         }
+            if (USE_SECOND_CAMERA) {
+                hiveOrientationDetectorCam2 = new HiveOrientationDetector(
+                        camera2.processor, selectedAlliance == Alliance.RED,
+                        CAM2_UP, CAM2_PITCH, CAM2_ROLL);
+            }
+        }
     }
 
 
@@ -407,12 +486,23 @@ public class AutonomousPurpleReign extends OpMode {
         // ============== UPDATE SYSTEMS ============== //
 
         follower.update();
-        turretStationary.update();
+        Pose currentPose = follower.pose();
+
+        updateTurretAim(currentPose);
+        // Update flywheel state
+        turret.updateFlywheelState();
+
+        // Keep latest pose up to date for TeleOp
+// Save after camera corrections below so the handoff uses the latest pose.
+
+
 
         // Diagnostic only; doesn't modify Pedro's pose.
         // cameraCorrector.update(follower.pose());
 
 
+        // Require an accepted observation from a fresh frame in this loop.
+        freshStableHive = false;
         // ============== CAMERA VISION ============== //
 
         if (USE_VISION) {
@@ -424,6 +514,7 @@ public class AutonomousPurpleReign extends OpMode {
             if (fresh1 != null) {
 
                 hiveOrientationDetectorCam1.update(fresh1);
+                freshStableHive = hiveOrientationDetectorCam1.hasValidObservation();
 
                 // HOD returns the actual validated detection.
                 AprilTagClusterDetection cluster =
@@ -431,17 +522,27 @@ public class AutonomousPurpleReign extends OpMode {
 
                 if (cluster != null && cluster.robotPose != null) {
 
-                    double xFTC = cluster.robotPose.getPosition().x;
-                    double yFTC = cluster.robotPose.getPosition().y;
+                    double xGlobal = cluster.robotPose.getPosition().x;
+                    double yGlobal = cluster.robotPose.getPosition().y;
 
-                    double headingFTC = cluster.robotPose
+                    double headingGlobal = cluster.robotPose
                             .getOrientation()
                             .getYaw(AngleUnit.DEGREES);
 
                     // Diagnostic only until global Hive geometry is verified.
-                    telemetry.addData("Camera X FTC", xFTC);
-                    telemetry.addData("Camera Y FTC", yFTC);
-                    telemetry.addData("Camera Heading FTC", headingFTC);
+                    telemetry.addData("Robot Global X", xGlobal);
+                    telemetry.addData("Robot Global Y", yGlobal);
+                    telemetry.addData("Robot Global Heading", headingGlobal);
+
+                    // Convert global robot pose to Pedro's coordinate frame
+                    double xPedro = yGlobal + 72;
+                    double yPedro = 72 - xGlobal;
+
+                    // Don't set the heading
+                    // Pinpoint's gyroscope is often more reliable than camera estimate
+                    // follower.setX(xPedro);
+                    // follower.setY(yPedro);
+
                 }
             }
 
@@ -453,6 +554,7 @@ public class AutonomousPurpleReign extends OpMode {
 
                 if (fresh2 != null) {
                     hiveOrientationDetectorCam2.update(fresh2);
+                    freshStableHive |= hiveOrientationDetectorCam2.hasValidObservation();
                 }
             }
         }
@@ -465,12 +567,18 @@ public class AutonomousPurpleReign extends OpMode {
             case DRIVE_TO_FIRST_SCORE:
 
                 // Start spinning the flywheel while driving.
-                if (!turretStationary.isFlywheelRunning()) {
-                    turretStationary.startFlyWheel();
+                if (!turret.isFlywheelRunning()) {
+                    turret.startFlyWheel();
                 }
 
                 // Only consider shooting once the robot has arrived.
                 if (!follower.isBusy()) {
+                    if (selectedStrategy == AutoStrategy.VISION_PRELOAD) {
+                        turret.closeBlocker();
+                        visionPreloadResult = "Waiting for visible hive and flywheel";
+                        setState(AutoState.WAIT_FOR_VISION);
+                        break;
+                    }
 
                     // Start waiting when the robot first arrives.
                     if (flywheelWaitStart == -1) {
@@ -481,7 +589,7 @@ public class AutonomousPurpleReign extends OpMode {
                             (System.nanoTime() - flywheelWaitStart) / 1e9;
 
                     // Shoot if ready, OR if the timeout has expired.
-                    if (turretStationary.isFlywheelReady()
+                    if (turret.isFlywheelReady()
                             || waitSeconds >= FLYWHEEL_READY_TIMEOUT) {
 
                         flywheelWaitStart = -1;
@@ -492,13 +600,29 @@ public class AutonomousPurpleReign extends OpMode {
                 break;
 
 
+            case WAIT_FOR_VISION:
+                turret.closeBlocker();
+                if (secondsInState() >= VISION_PRELOAD_TIMEOUT_SECONDS) {
+                    visionPreloadResult = "Timed out: parked with load";
+                    turret.stop();
+                    intake.stop();
+                    follower.follow(firstScoreToParkPath());
+                    setState(AutoState.DRIVE_TO_PARK);
+                } else if (freshStableHive && turret.isFlywheelReady()) {
+                    visionPreloadResult = "Fresh hive observation and flywheel ready: shooting";
+                    setState(AutoState.SCORE_FIRST);
+                }
+                break;
+
             case SCORE_FIRST:
 
-                if (secondsInState() < turretStationary.FEEDING_DURATION) {
-                    turretStationary.indexerOn();
+                if (secondsInState() < turret.FEEDING_DURATION) {
+                    turret.openBlocker();
+                    intake.start();
                 } else {
 
-                    turretStationary.stop();
+                    turret.stop();
+                    intake.stop();
 
                     if (selectedStrategy == AutoStrategy.TWO_TIP) {
                         follower.follow(scoreToCollectPath());
@@ -535,11 +659,11 @@ public class AutonomousPurpleReign extends OpMode {
 
             case DRIVE_TO_SECOND_SCORE:
 
-                if (!turretStationary.isFlywheelRunning()) {
-                    turretStationary.startFlyWheel();
+                if (!turret.isFlywheelRunning()) {
+                    turret.startFlyWheel();
                 }
 
-                if (!follower.isBusy() && turretStationary.isFlywheelReady()) {
+                if (!follower.isBusy() && turret.isFlywheelReady()) {
                     setState(AutoState.SCORE_SECOND);
                 }
                 break;
@@ -547,11 +671,11 @@ public class AutonomousPurpleReign extends OpMode {
 
             case SCORE_SECOND:
 
-                if (secondsInState() < turretStationary.FEEDING_DURATION) {
-                    turretStationary.indexerOn();
+                if (secondsInState() < turret.FEEDING_DURATION) {
+                    turret.openBlocker();
                 } else {
 
-                    turretStationary.stop();
+                    turret.stop();
 
                     follower.follow(secondScoreToParkPath());
                     setState(AutoState.DRIVE_TO_PARK);
@@ -572,9 +696,20 @@ public class AutonomousPurpleReign extends OpMode {
         }
 
 
+        PoseStorage.save(follower.pose(), selectedAlliance);
+
         // ============== TELEMETRY ============== //
 
         telemetry.addData("Auto State", autoState);
+        if (selectedStrategy == AutoStrategy.VISION_PRELOAD) {
+            telemetry.addData("Vision preload", visionPreloadResult);
+            telemetry.addData("Fresh stable hive", freshStableHive);
+            telemetry.addData("Flywheel ready", turret.isFlywheelReady());
+            if (autoState == AutoState.WAIT_FOR_VISION) {
+                telemetry.addData("Vision wait remaining (s)", "%.1f",
+                        Math.max(0, VISION_PRELOAD_TIMEOUT_SECONDS - secondsInState()));
+            }
+        }
         telemetry.addData("Alliance", selectedAlliance);
         telemetry.addData("Strategy", selectedStrategy);
         telemetry.addData("X", follower.pose().x());
@@ -586,16 +721,30 @@ public class AutonomousPurpleReign extends OpMode {
 
 
     public void stop() {
-        intake.stop();
-        turretStationary.stop();
-
-        if (camera1 != null) {
-            camera1.portal.close();
-        }
-
-        if (camera2 != null) {
-            camera2.portal.close();
+        try {
+            if (follower != null) {
+                follower.stop();
+                follower.drivetrain.stop();
+                if (autoStarted) {
+                    // Refresh odometry without running the path controller.
+                    follower.localizer.update();
+                    PoseStorage.save(follower.pose(), selectedAlliance);
+                }
+            }
+        } finally {
+            try {
+                if (intake != null) intake.stop();
+            } finally {
+                try {
+                    if (turret != null) turret.stop();
+                } finally {
+                    try {
+                        if (camera1 != null) camera1.portal.close();
+                    } finally {
+                        if (camera2 != null) camera2.portal.close();
+                    }
+                }
+            }
         }
     }
-
 }

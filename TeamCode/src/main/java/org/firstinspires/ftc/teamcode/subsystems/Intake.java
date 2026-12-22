@@ -15,8 +15,8 @@ public class Intake {
     // private final DcMotor thirdAxelIntakeMotor;
 
     // TODO: Adjust power after testing.
-    private static final double INTAKE_POWER = 0.8;
-    private static final double INTAKE_REVERSE_POWER = -0.3;
+    private static final double INTAKE_POWER = 1.0;
+    private static final double INTAKE_REVERSE_POWER = -1.0;
     // TODO: Adjust intake duration after testing.
     public static final double COLLECT_DURATION = 1.5;
 
@@ -36,6 +36,7 @@ public class Intake {
         intakeMotor.setZeroPowerBehavior(
                 DcMotor.ZeroPowerBehavior.BRAKE
         );
+        intakeMotor.setDirection(DcMotor.Direction.REVERSE);
         intakeMotor.setPower(0);
 
 

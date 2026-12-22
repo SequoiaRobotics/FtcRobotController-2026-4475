@@ -4,30 +4,31 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.Servo;
 
 public class TurretStationary {
 
     // ====== HARDWARE ====== //
 
     private final DcMotorEx flywheelMotor;
-    private final DcMotor indexer;
+    private final Servo blockerServo;
 
     private static final String FLYWHEEL_NAME = "flywheelMotor";
     private static final String BLOCKER_NAME = "blockerServo";
 
     // ====== TUNABLE CONSTANTS ====== //
 
-    private static final double FLYWHEEL_POWER = 1.0;
-    private static final double INDEXER_POWER = 1.0;
+    private static final double FLYWHEEL_POWER = 0.7;
 
-    private static final double BLOCKER_OPEN = 0.0;   // TODO: Calibrate
-    private static final double BLOCKER_CLOSED = 0.0; // TODO: Calibrate
+    private static final double BLOCKER_OPEN = 1.0;
+    private static final double BLOCKER_CLOSED = 0.8;
 
-    public static final double FEEDING_DURATION = 3.0;
+    // How long it takes to shoot 4 balls
+    public static final double FEEDING_DURATION = 2.0; // TODO: Calibrate
 
     public static final boolean USING_FLYWHEEL_ENCODER = true;
 
-    public static final double TARGET_VELOCITY = 1700;
+    public static final double TARGET_VELOCITY = 1150; // TODO: Calibrate
     public static final double VELOCITY_TOLERANCE = 100;
     private static final double SPINUP_DURATION = 2.0;
 
@@ -75,22 +76,13 @@ public class TurretStationary {
                 DcMotor.ZeroPowerBehavior.FLOAT
         );
 
-        // Indexer motor
-        indexer = hardwareMap.get(
-                DcMotor.class, "indexerMotor"
-        );
-
-        indexer.setZeroPowerBehavior(
-                DcMotor.ZeroPowerBehavior.BRAKE
-        );
-        indexer.setPower(0);
-
-        indexer.setDirection(DcMotor.Direction.REVERSE);
+        blockerServo = hardwareMap.get(Servo.class, BLOCKER_NAME);
+        blockerServo.setPosition(BLOCKER_CLOSED);
     }
 
     // ====== UPDATE STATE ====== //
 
-    public void update() {
+    public void updateFlywheelState() {
 
         if (turretState != TurretState.SPINNING_UP) {
             return;
@@ -157,32 +149,22 @@ public class TurretStationary {
         return flywheelReady;
     }
 
-    // ====== INDEXER / BLOCKER CONTROL ====== //
+    public TurretState getTurretState() {return turretState; }
 
-    public void indexerOn() {
 
-        // Temporarily feed pollen using indexer motor.
-        indexer.setPower(INDEXER_POWER);
-
-        // blockerServo.setPosition(BLOCKER_OPEN);
-        // setState(TurretState.FEEDING);
+    public void openBlocker() {
+        blockerServo.setPosition(BLOCKER_OPEN);
     }
 
-    public void indexerReverse() {
-        indexer.setPower((-INDEXER_POWER));
+    public void closeBlocker() {
+        blockerServo.setPosition(BLOCKER_CLOSED);
     }
 
-    public void indexerOff() {
-
-        indexer.setPower(0);
-
-        // blockerServo.setPosition(BLOCKER_CLOSED);
-    }
 
     // ====== SHUTDOWN ====== //
 
     public void stop() {
-        indexerOff();
         stopFlyWheel();
+        closeBlocker();
     }
 }

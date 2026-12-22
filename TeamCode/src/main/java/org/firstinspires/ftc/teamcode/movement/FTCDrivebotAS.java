@@ -2,19 +2,25 @@ package org.firstinspires.ftc.teamcode.movement;
 
 import android.util.Size;
 
+import com.pedropathing.follower.Follower;
+import com.pedropathing.math.Pose;
+import com.pedropathing.api.PoseFactory;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
-import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.teamcode.localization.CameraSession;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.TurretStationary;
 import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.TurretLocking;
 
 import java.util.List;
+
+import static com.pedropathing.api.Paths.line;
 
 @TeleOp(name = "FTCDrivebotAS")
 public class FTCDrivebotAS extends LinearOpMode {
@@ -23,11 +29,118 @@ public class FTCDrivebotAS extends LinearOpMode {
     private static final boolean USE_SECOND_CAMERA = false;
     private static final boolean USE_VISION = false;
     Intake intake;
-    TurretStationary turretStationary;
+    TurretStationary turret;
+
+    // Preset pose cycling for TeleOp testing only. Customize custom pose as needed.
+    private final PoseFactory p = PoseFactory.degrees();
+
+    private final Pose[] presetPoses = {
+            p.of(58, 7.75, 90),
+            p.of(58, 136.25, 270),
+            p.of(86, 7.75, 90),
+            p.of(86, 136.25, 270),
+            p.of(0, 0, 0)
+    };
+
+    private final String[] presetNames = {
+            "Red Bottom",
+            "Red Top",
+            "Blue Bottom",
+            "Blue Top",
+            "Custom Test Pose"
+    };
+
+    private int selectedPoseIndex = 0;
+    private boolean previousUp = false;
+    private boolean previousDown = false;
+    private Pose selectedPose;
+    private HiveTargets.Alliance selectedAlliance;
+    private HiveTargets.Hive aimedHive;
+    private boolean savedPoseConfirmed = false;
+
+
+    // Pedro follower
+    private Follower follower;
+
+    private enum DriveMode { MANUAL, AUTOMATIC }
+    private DriveMode driveMode = DriveMode.MANUAL;
+    private static final double DRIVE_DEADBAND = 0.08;
+    private static final double TEST_DISTANCE_INCHES = 24.0;
+
+    // Fixed Pedro field direction for pushing the left stick UP.
+    // 90 = +Y, 0 = +X, 180 = -X, 270 = -Y.
+    private static final double DRIVER_FORWARD_HEADING_DEGREES = 0.0;
+    private boolean previousAutoBumper = false;
+
+    // Gamepad 1 L1 starts a robot-forward 24-inch test path.
+    // Gamepad 1 R1 or moving a drive stick cancels it.
+    private void updateDrive() {
+        double forward = -gamepad1.left_stick_y;
+        double left = -gamepad1.left_stick_x;
+        double counterclockwise = -gamepad1.right_stick_x;
+
+        boolean stickMoved = Math.abs(forward) > DRIVE_DEADBAND
+                || Math.abs(left) > DRIVE_DEADBAND
+                || Math.abs(counterclockwise) > DRIVE_DEADBAND;
+        boolean startRequested = gamepad1.left_bumper && !previousAutoBumper;
+        previousAutoBumper = gamepad1.left_bumper;
+        boolean cancelRequested = gamepad1.right_bumper;
+
+        if (cancelRequested || stickMoved) {
+            driveMode = DriveMode.MANUAL;
+        } else if (driveMode == DriveMode.AUTOMATIC && !follower.isBusy()) {
+            driveMode = DriveMode.MANUAL;
+        }
+
+        if (startRequested && !cancelRequested && !stickMoved
+                && driveMode == DriveMode.MANUAL) {
+            Pose start = follower.pose();
+            double heading = start.heading();
+            Pose destination = p.of(
+                    start.x() + TEST_DISTANCE_INCHES * Math.cos(heading),
+                    start.y() + TEST_DISTANCE_INCHES * Math.sin(heading),
+                    Math.toDegrees(heading));
+            follower.follow(line(start, destination).constant(start));
+            driveMode = DriveMode.AUTOMATIC;
+        }
+
+        if (driveMode == DriveMode.MANUAL) {
+            // Shape inputs in the fixed driver frame before rotating them.
+            double driverForward = softenDriveInput(forward);
+            double driverLeft = softenDriveInput(left);
+            double relativeHeading = follower.pose().heading()
+                    - Math.toRadians(DRIVER_FORWARD_HEADING_DEGREES);
+
+            // Rotate the driver's translation command into robot coordinates.
+            double robotForward = driverForward * Math.cos(relativeHeading)
+                    + driverLeft * Math.sin(relativeHeading);
+            double robotLeft = -driverForward * Math.sin(relativeHeading)
+                    + driverLeft * Math.cos(relativeHeading);
+
+            follower.manual(robotForward, robotLeft,
+                    softenDriveInput(counterclockwise));
+        }
+        follower.update();
+    }
+
+    private double softenDriveInput(double value) {
+        if (Math.abs(value) <= DRIVE_DEADBAND) {
+            return 0.0;
+        }
+        return Math.copySign(value * value, value);
+    }
+
+    // Intake (and currently disabled indexer) direction
     int intakeDirection = 0; // 0 = OFF, 1 = ON, -1 = REVERSE
     private int indexerDirection = 0; // 0 OFF, 1 FORWARD, -1 REVERSE
     boolean turretOn = false;
+    boolean blockerOpen = false;
 
+    // True if using a rotating turret, false otherwise.
+    private static final boolean TURRET_CAN_ROTATE = false;
+
+
+    // Telemetry for tag visibility, and relative offsets.
     private void addCameraTelemetry(CameraSession camera) {
         if (camera == null) {
             return;
@@ -71,33 +184,104 @@ public class FTCDrivebotAS extends LinearOpMode {
         }
     }
 
+    // Close vision portal
     private void closeCamera(CameraSession camera) {
         if (camera != null && camera.portal != null) {
             camera.portal.close();
         }
     }
 
+    // Pose selection telemetry
+    private void updatePoseSelection() {
+        if (gamepad1.dpad_left) selectedAlliance = HiveTargets.Alliance.RED;
+        if (gamepad1.dpad_right) selectedAlliance = HiveTargets.Alliance.BLUE;
+        telemetry.addData("Alliance", selectedAlliance == null ? "SELECT ALLIANCE" : selectedAlliance);
+        telemetry.addLine("D-pad Left: Red alliance; Right: Blue alliance");
+
+        int previousPoseIndex = selectedPoseIndex;
+        boolean confirmSavedPose = gamepad1.crossWasPressed();
+        boolean up = gamepad1.dpad_up;
+        boolean down = gamepad1.dpad_down;
+
+        int optionCount = presetPoses.length + 1;
+
+        if (up && !previousUp) {
+            selectedPoseIndex =
+                    (selectedPoseIndex + 1) % optionCount;
+        }
+
+        if (down && !previousDown) {
+            selectedPoseIndex =
+                    (selectedPoseIndex - 1 + optionCount)
+                            % optionCount;
+        }
+
+        if (selectedPoseIndex != previousPoseIndex) {
+            savedPoseConfirmed = false;
+        }
+        previousUp = up;
+        previousDown = down;
+
+
+        if (selectedPoseIndex == 0) {
+            telemetry.addData("Pose Source", "Saved Auto Pose");
+            selectedPose = PoseStorage.get();
+            if (selectedPose != null) {
+                if (confirmSavedPose) savedPoseConfirmed = true;
+                telemetry.addData("Saved pose age (seconds)", "%.1f", PoseStorage.ageSeconds());
+                telemetry.addData("Saved pose confirmed", savedPoseConfirmed);
+                telemetry.addLine("Driver Cross: confirm robot is still at saved pose");
+                telemetry.addLine("If moved, select a preset and place robot to match it.");
+            }
+        } else {
+            telemetry.addData("Pose Source",
+                    presetNames[selectedPoseIndex - 1]);
+
+            selectedPose = presetPoses[selectedPoseIndex - 1];
+        }
+
+        if (selectedPose != null) {
+            telemetry.addData("Starting X", selectedPose.x());
+            telemetry.addData("Starting Y", selectedPose.y());
+            telemetry.addData("Starting Heading",
+                    Math.toDegrees(selectedPose.heading()));
+        } else {
+            telemetry.addLine("No saved autonomous pose!");
+        }
+
+        telemetry.addLine("D-pad Up/Down: Select starting pose");
+        telemetry.addData("Stick-up field heading (deg)",
+                DRIVER_FORWARD_HEADING_DEGREES);
+    }
+
+    private void updateTurretReference() {
+        if (!(turret instanceof TurretLocking)) return;
+        TurretLocking rotating = (TurretLocking) turret;
+        if (gamepad1.squareWasPressed()) rotating.confirmForwardZero();
+        if (gamepad1.triangleWasPressed()) rotating.confirmSavedReference();
+        telemetry.addLine("INIT only: Square = turret aligned forward; Triangle = reuse encoder zero");
+        telemetry.addLine("After hub restart/reset: physically align forward and use Square");
+        telemetry.addData("Turret reference confirmed", rotating.isReferenced());
+        telemetry.addData("Saved turret zero available", rotating.hasSavedReference());
+        telemetry.addData("Turret angle", rotating.getCurrentAngle());
+    }
+
     @Override
     public void runOpMode() {
-        // Original Android Studio drivetrain setup, unchanged.
-        DcMotor frontLeftMotor = hardwareMap.get(DcMotor.class, "frontLeft");
-        DcMotor backLeftMotor = hardwareMap.get(DcMotor.class, "backLeft");
-        DcMotor frontRightMotor = hardwareMap.get(DcMotor.class, "frontRight");
-        DcMotor backRightMotor = hardwareMap.get(DcMotor.class, "backRight");
-
-        frontLeftMotor.setDirection(DcMotorSimple.Direction.REVERSE);
-        backLeftMotor.setDirection(DcMotorSimple.Direction.REVERSE);
-
-        frontLeftMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        backLeftMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        frontRightMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        backRightMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        // Pedro creates and controls all four drivetrain motors.
+        follower = Constants.create(hardwareMap);
+        selectedAlliance = PoseStorage.getAlliance();
 
         CameraSession camera1 = null;
         CameraSession camera2 = null;
 
         intake = new Intake(hardwareMap);
-        turretStationary = new TurretStationary(hardwareMap);
+        // turretStationary = new TurretStationary(hardwareMap);
+        if (TURRET_CAN_ROTATE) {
+            turret = new TurretLocking(hardwareMap);
+        } else {
+            turret = new TurretStationary(hardwareMap);
+        }
 
         try {
             // TODO: Camera mounting values are placeholders:
@@ -106,7 +290,7 @@ public class FTCDrivebotAS extends LinearOpMode {
                 camera1 = CameraSession.initializeCamera(
                         hardwareMap, "Webcam 1", new Size(640, 480),
                         9, 9, 5,
-                        0, -90, 0
+                        0, -45, 90
                 );
 
 
@@ -121,8 +305,12 @@ public class FTCDrivebotAS extends LinearOpMode {
 
             // Show vision diagnostics before pressing Start.
             while (opModeInInit()) {
+                updatePoseSelection();
+                updateTurretReference();
+
                 addCameraTelemetry(camera1);
                 addCameraTelemetry(camera2);
+
                 telemetry.update();
                 sleep(50);
             }
@@ -132,25 +320,65 @@ public class FTCDrivebotAS extends LinearOpMode {
                 return;
             }
 
-            while (opModeIsActive()) {
-                // Turret update
-                turretStationary.update();
+            if (selectedPose == null) {
+                telemetry.addLine("No valid starting pose selected!");
+                telemetry.update();
+                return;
+            }
 
-                // Original Android Studio drive controls, unchanged. (DRIVER GAMEPAD)
-                double forward = -gamepad1.left_stick_y;
-                double strafe = gamepad1.left_stick_x;
-                double turn = gamepad1.right_stick_x;
+            if (selectedPoseIndex == 0 && !savedPoseConfirmed) {
+                telemetry.addLine("Saved pose needs confirmation during INIT. Stop and reinitialize.");
+                telemetry.update();
+                return;
+            }
+
+            if (turret instanceof TurretLocking
+                    && !((TurretLocking) turret).isReferenced()) {
+                telemetry.addLine("Confirm turret zero during INIT, then restart.");
+                telemetry.update();
+                return;
+            }
+
+            if (selectedAlliance == null) {
+                telemetry.addLine("Choose alliance during INIT, then restart.");
+                telemetry.update();
+                return;
+            }
+            follower.setPose(selectedPose);
+            // Consume the handoff so a later TeleOp cannot reuse an old auto pose.
+            PoseStorage.clear();
+            driveMode = DriveMode.MANUAL;
+            previousAutoBumper = gamepad1.left_bumper;
+            follower.manual(0, 0, 0);
+
+            while (opModeIsActive()) {
+                updateDrive();
+                Pose currentPose = follower.pose();
+
+                // Turret update
+                if (TURRET_CAN_ROTATE) {
+                    // Locking turret update
+                    TurretLocking turretLocking = (TurretLocking) turret;
+                    aimedHive = HiveTargets.nearest(selectedAlliance,
+                            currentPose.x(), currentPose.y(), aimedHive);
+                    turretLocking.setFieldTarget(aimedHive.x, aimedHive.y);
+                    turretLocking.update(currentPose);
+                    telemetry.addData("Aiming at", aimedHive);
+                    telemetry.addData("Turret target (deg)", turretLocking.getTargetAngle());
+                    telemetry.addData("Turret target limited", turretLocking.isTargetLimited());
+                }
+                turret.updateFlywheelState();
 
 
                 // ============== INTAKE CONTROLS ============== //
 
-                // Triangle: Forward intake (SHOOTER GAMEPAD)
-                if (gamepad2.triangleWasPressed()) {
+                // Triangle: Forward intake (GAMEPAD 1)
+                if (gamepad1.triangleWasPressed()) {
                     intakeDirection = (intakeDirection == 1) ? 0 : 1;
                 }
 
-                // X (Cross): Reverse intake (SHOOTER GAMEPAD)
-                if (gamepad2.aWasPressed()) {
+                // Cross: Reverse intake (GAMEPAD 1)
+                if (gamepad1.crossWasPressed()) {
                     intakeDirection = (intakeDirection == -1) ? 0 : -1;
                 }
 
@@ -163,105 +391,56 @@ public class FTCDrivebotAS extends LinearOpMode {
                 }
 
 
-                // ============== INDEXER CONTROLS ============== //
-
-                // D-pad Up: Forward indexer (SHOOTER GAMEPAD)
-
-                if (gamepad2.dpadUpWasPressed()) {
-                    indexerDirection = (indexerDirection == 1) ? 0 : 1;
-                }
-
-                // D-pad Down: Reverse indexer (SHOOTER GAMEPAD)
-                if (gamepad2.dpadDownWasPressed()) {
-                    indexerDirection = (indexerDirection == -1) ? 0 : -1;
-                }
-
-                if (indexerDirection == 1) {
-                    turretStationary.indexerOn();
-                } else if (indexerDirection == -1) {
-                    turretStationary.indexerReverse();
-                } else {
-                    turretStationary.indexerOff();
-                }
-
-
-
 
                 // ============== FLYWHEEL CONTROLS ============== //
 
-                // Square: Toggle flywheel (SHOOTER GAMEPAD)
-                if (gamepad2.squareWasPressed()) {
-                    turretOn = !turretOn;
-                }
-
-                if (turretOn) {
-                    turretStationary.startFlyWheel();
-                } else {
-                    turretStationary.stopFlyWheel();
-                }
-
-                turretStationary.update();
-
-
-
-
-
-                // Flip the boolean value each time square is newly pressed
+                // Square: Toggle flywheel (GAMEPAD 1)
                 if (gamepad1.squareWasPressed()) {
                     turretOn = !turretOn;
                 }
 
                 if (turretOn) {
-                    turretStationary.startFlyWheel();
+                    turret.startFlyWheel();
                 } else {
-                    turretStationary.stopFlyWheel();
+                    turret.stopFlyWheel();
                 }
 
-                // Soften joystick inputs while preserving their signs.
-                forward = Math.copySign(forward * forward, forward);
-                strafe = Math.copySign(strafe * strafe, strafe);
-                turn = Math.copySign(turn * turn, turn);
+                // Circle: Toggle artifact blocker
+                if (gamepad1.circleWasPressed()) {
+                    blockerOpen = !blockerOpen;
+                }
 
-                double frontLeftPower = forward + strafe + turn;
-                double backLeftPower = forward - strafe + turn;
-                double frontRightPower = forward - strafe - turn;
-                double backRightPower = forward + strafe - turn;
-
-                // Normalize together to preserve the requested direction.
-                double max = Math.max(
-                        1.0,
-                        Math.max(
-                                Math.max(Math.abs(frontLeftPower), Math.abs(backLeftPower)),
-                                Math.max(Math.abs(frontRightPower), Math.abs(backRightPower))
-                        )
-                );
-
-                frontLeftMotor.setPower(frontLeftPower / max);
-                backLeftMotor.setPower(backLeftPower / max);
-                frontRightMotor.setPower(frontRightPower / max);
-                backRightMotor.setPower(backRightPower / max);
+                if (blockerOpen) {
+                    turret.openBlocker();
+                } else {
+                    turret.closeBlocker();
+                }
 
                 // Read camera detections for telemetry only.
-                // Nothing here changes drivetrain control or Pinpoint/Pedro localization.
+                // Camera telemetry reports detections.
                 addCameraTelemetry(camera1);
                 addCameraTelemetry(camera2);
+                telemetry.addData("Drive Mode", driveMode);
+                telemetry.addLine("Driver L1: 24-inch robot-forward path");
+                telemetry.addLine("Driver R1 or drive sticks: manual control");
                 telemetry.update();
 
                 sleep(20);
             }
         } finally {
             try {
-                frontLeftMotor.setPower(0);
-                backLeftMotor.setPower(0);
-                frontRightMotor.setPower(0);
-                backRightMotor.setPower(0);
+                if (follower != null) {
+                    follower.stop();
+                    // stop() changes follower state; this immediately stops its drivetrain.
+                    follower.drivetrain.stop();
+                }
 
                 if (intake != null) {
                     intake.stop();
                 }
 
-                if (turretStationary != null) {
-                    turretStationary.stop();
+                if (turret != null) {
+                    turret.stop();
                 }
 
 
