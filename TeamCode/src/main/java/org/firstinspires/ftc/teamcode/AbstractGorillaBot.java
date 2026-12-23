@@ -3,7 +3,6 @@ package org.firstinspires.ftc.teamcode;
 import static org.firstinspires.ftc.robotcore.external.navigation.AngleUnit.DEGREES;
 import static org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit.INCH;
 
-import com.pedropathing.follower.Follower;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 
 import org.firstinspires.ftc.gorillacoder.AbstractBasicBot;
@@ -71,8 +70,6 @@ public class AbstractGorillaBot extends AbstractBasicBot {
 
     // TODO: Move to AbstractGorillaBot (shared code for all Gorilla Bots, both auto and teleop).
     protected GobildaPinpointTask<AbstractBasicBot> pinpointTask = new GobildaPinpointTask<>();
-
-    protected Follower follower;
 
     protected PedroPathingAutoTask<AbstractBasicBot> pedroTask;
 

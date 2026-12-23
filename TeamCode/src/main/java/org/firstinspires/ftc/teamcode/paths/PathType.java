@@ -72,17 +72,17 @@ public enum PathType {
         if (segmentData.length < 1) {
             throw new IllegalArgumentException("Segment data must include a leading path type.");
         }
-        // Index 0 holds the PathType value; remaining entries must be complete (x, y, heading) triples.
-        int poseTotal = (segmentData.length - 1) / 3;
-        if (poseTotal * 3 != segmentData.length - 1) {
+        // Index 0 holds the PathType value; remaining entries must be complete (x, y) pairs.
+        int poseTotal = (segmentData.length - 1) / 2;
+        if (poseTotal * 2 != segmentData.length - 1) {
             throw new IllegalArgumentException(
-                "Segment pose data length must be a multiple of 3 after type header, got length: " + segmentData.length
+                "Segment point data length must be a multiple of 2 after type header, got length: " + segmentData.length
             );
         }
         return IntStream.range(0, poseTotal)
             .mapToObj(poseIndex -> {
-                int offset = 1 + poseIndex * 3;
-                return new Pose(segmentData[offset], segmentData[offset + 1], segmentData[offset + 2]);
+                int offset = 1 + poseIndex * 2;
+                return new Pose(segmentData[offset], segmentData[offset + 1]);
             })
             .toArray(Pose[]::new);
     }

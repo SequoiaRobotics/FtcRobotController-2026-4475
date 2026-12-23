@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode;
 
-import com.pedropathing.algorithm.ForesightConfig;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
@@ -19,19 +18,16 @@ import java.util.List;
 public class GorillaPedroAutoBot extends AbstractGorillaBot {
 
     protected AbstractBasicBot configureBot() {
-        ForesightConfig foresightConfig = GorillaGobildaWoodFloorDriveConstants.foresightConfig;
         super.configureBot();
 
         follower  = GorillaGobildaWoodFloorDriveConstants.create(this.hardwareMap);
-        pedroTask = new PedroPathingAutoTask<>( foresightConfig, follower, this.path);
+        pedroTask = new PedroPathingAutoTask<>(follower, this.path);
 
         return this;
     }
 
     @Override
     protected List<BotTask<AbstractBasicBot>> getTasks() {
-        super.getTasks();
-
         List<BotTask<AbstractBasicBot>> result = super.getTasks();
 
         result.add(pedroTask);
@@ -39,7 +35,9 @@ public class GorillaPedroAutoBot extends AbstractGorillaBot {
         return result;
     }
 
-    Path path = (new PathBuilder(72, 0, 12, 12)).buildPath().facingPoint(new Pose(84, 84));
+    // Start midway along the red wall (0, 72), facing the center of the field (heading 0), drive
+    // forward 18 inches, then circle with a 12 inch radius.
+    Path path = (new PathBuilder(0, 72, 0, 18, 12)).buildPath().facingPoint(new Pose(84, 84));
 
     protected static class PathBuilder {
 
@@ -53,8 +51,6 @@ public class GorillaPedroAutoBot extends AbstractGorillaBot {
         private final double circleStartY;
         private final double circleCenterX;
         private final double circleCenterY;
-        private final int    segmentCount;
-        private final int    pointsPerSegment;
 
         public PathBuilder(
             double startX,
@@ -67,9 +63,7 @@ public class GorillaPedroAutoBot extends AbstractGorillaBot {
                 startY,
                 DEFAULT_START_HEADING,
                 forwardDistance,
-                circleRadius,
-                PathUtils.DEFAULT_CIRCLE_SEGMENTS,
-                PathUtils.DEFAULT_POINTS_PER_SEGMENT
+                circleRadius
             );
         }
 
@@ -78,9 +72,7 @@ public class GorillaPedroAutoBot extends AbstractGorillaBot {
             double startY,
             double startHeading,
             double forwardDistance,
-            double circleRadius,
-            int    segmentCount,
-            int    pointsPerSegment
+            double circleRadius
         ) {
             if (!Double.isFinite(startX) || !Double.isFinite(startY) || !Double.isFinite(startHeading)) {
                 throw new IllegalArgumentException("Start pose must be finite.");
@@ -101,21 +93,22 @@ public class GorillaPedroAutoBot extends AbstractGorillaBot {
             this.circleStartY     = startY + forwardDistance * Math.sin(startHeading);
             this.circleCenterX    = this.circleStartX + circleRadius * Math.cos(startHeading + Math.PI / 2.0);
             this.circleCenterY    = this.circleStartY + circleRadius * Math.sin(startHeading + Math.PI / 2.0);
-            this.segmentCount     = segmentCount;
-            this.pointsPerSegment = pointsPerSegment;
         }
 
+        /**
+         * A line forward to the circle, then a full counter-clockwise circle as four quarter-circle
+         * cubic Bezier segments. Neighbouring quarters share endpoints, and the circle ends where it
+         * started.
+         */
         protected List<double[]> buildPathData() {
-            List<double[]> data = new ArrayList<>(1 + segmentCount);
+            List<double[]> data = new ArrayList<>(1 + PathUtils.CIRCLE_SEGMENTS);
 
             PathUtils.appendLineSegment(
                 data,
                 startX,
                 startY,
-                startHeading,
                 circleStartX,
-                circleStartY,
-                startHeading
+                circleStartY
             );
             return PathUtils.appendCircleSegments(
                 data,
@@ -124,9 +117,7 @@ public class GorillaPedroAutoBot extends AbstractGorillaBot {
                 startHeading,
                 circleCenterX,
                 circleCenterY,
-                circleRadius,
-                segmentCount,
-                pointsPerSegment
+                circleRadius
             );
         }
 

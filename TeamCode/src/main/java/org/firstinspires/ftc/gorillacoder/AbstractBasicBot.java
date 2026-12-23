@@ -162,15 +162,19 @@ public abstract class AbstractBasicBot extends AbstractOpMode<AbstractBasicBot> 
     } // class TelemetryTask
 
     Pose pedroPoseFromRobotPose(Pose3D robotPose) {
-        DistanceUnit unit = this.latestDetection.robotPose.getPosition().unit;
-        double x          = unit.toInches( this.latestDetection.robotPose.getPosition().x ) ;
-        double y          = unit.toInches( this.latestDetection.robotPose.getPosition().y );
-        double heading    = this.latestDetection.robotPose.getOrientation().getYaw(RADIANS);
+        DistanceUnit unit = robotPose.getPosition().unit;
+        double ftcX       = unit.toInches( robotPose.getPosition().x ) ;
+        double ftcY       = unit.toInches( robotPose.getPosition().y );
+        double heading    = robotPose.getOrientation().getYaw(RADIANS);
+        double x;
+        double y;
 
         if ( ALLIANCES_ACROSS == this.fieldConfiguration) {
-            // Conversion from FTC coordinate system for a square field
-            x = 72 - x;
-            y = 72 + y;
+            // Conversion from FTC coordinate system for a square field.
+            // Pedro's axes are rotated -90 degrees from FTC's, and its origin is moved from the center
+            // of the field to the corner. See https://pedropathing.com/docs/pathing/reference/coordinates
+            x       = 72           + ftcY;
+            y       = 72           - ftcX;
             heading = -Math.PI / 2 + heading;
         } else {
             throw new RuntimeException("TO DO: Update to work with a diamond field");

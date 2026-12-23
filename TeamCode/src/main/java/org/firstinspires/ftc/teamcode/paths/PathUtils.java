@@ -13,15 +13,22 @@ import java.util.StringJoiner;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+/**
+ * Builds Pedro paths from segment data.
+ *
+ * Each segment is a double[]: index 0 holds its PathType value, followed by its points as (x, y) pairs.
+ * Points carry no heading: the direction of travel comes from the curve itself, and where the robot
+ * faces is set on the built Path (tangent(), constant(), facingPoint(), ...).
+ */
 public class PathUtils {
 
-    // Minimum segments around a full circle and minimum control points per segment
-    public static final int       MIN_CIRCLE_SEGMENTS      = 2;
-    public static final int       MIN_POINTS_PER_SEGMENT   = 3;
-    public static final int       DEFAULT_CIRCLE_SEGMENTS  = 4;
-    public static final int       DEFAULT_POINTS_PER_SEGMENT = 6;
+    public static final int       DOUBLES_PER_POINT       = 2;
 
-    protected static final double GEOMETRY_TOLERANCE       = 1e-3;
+    // A circle is always built from four quarter-circle cubic Bezier segments.
+    public static final int       CIRCLE_SEGMENTS         = 4;
+    protected static final double CIRCLE_SEGMENT_SWEEP    = Math.PI / 2.0;
+
+    protected static final double GEOMETRY_TOLERANCE      = 1e-3;
 
     protected PathUtils() {
     }
@@ -35,33 +42,42 @@ public class PathUtils {
             .toArray(double[][]::new);
     }
 
-    protected static double[] resolveInitialPose(
+    /**
+     * Where the next segment starts, and the direction of travel there, as { x, y, direction }.
+     *
+     * With no previous segment, this is the given start. Otherwise it is the end of the last segment,
+     * travelling in the direction of its last two points (the end tangent of a line or Bezier curve).
+     */
+    protected static double[] resolveEntry(
         List<double[]> segments,
         double         startX,
         double         startY,
-        double         startHeading
+        double         startDirection
     ) {
         if (segments == null || segments.isEmpty()) {
-            return new double[] { startX, startY, startHeading };
+            return new double[] { startX, startY, startDirection };
         }
 
         double[] lastSegment = segments.get(segments.size() - 1);
-        if (lastSegment == null || lastSegment.length < 4 || (lastSegment.length - 1) % 3 != 0) {
-            return new double[] { startX, startY, startHeading };
+        if (lastSegment == null
+            || lastSegment.length < 1 + 2 * DOUBLES_PER_POINT
+            || (lastSegment.length - 1) % DOUBLES_PER_POINT != 0) {
+            return new double[] { startX, startY, startDirection };
         }
 
-        int lastIndex = lastSegment.length - 3;
-        return new double[] {
-            lastSegment[lastIndex],
-            lastSegment[lastIndex + 1],
-            lastSegment[lastIndex + 2]
-        };
+        int    endIndex   = lastSegment.length - DOUBLES_PER_POINT;
+        int    priorIndex = endIndex - DOUBLES_PER_POINT;
+        double dx         = lastSegment[endIndex]     - lastSegment[priorIndex];
+        double dy         = lastSegment[endIndex + 1] - lastSegment[priorIndex + 1];
+        double direction  = (dx == 0.0 && dy == 0.0) ? startDirection : Math.atan2(dy, dx);
+
+        return new double[] { lastSegment[endIndex], lastSegment[endIndex + 1], direction };
     }
 
     protected static double validateAndComputeStartAngle(
-        double poseX,
-        double poseY,
-        double poseHeading,
+        double entryX,
+        double entryY,
+        double entryDirection,
         double centerX,
         double centerY,
         double radius
@@ -69,260 +85,128 @@ public class PathUtils {
         if (radius <= 0.0 || !Double.isFinite(radius)) {
             throw new IllegalArgumentException("radius must be positive and finite: " + radius);
         }
-        if (!Double.isFinite(poseX) || !Double.isFinite(poseY) || !Double.isFinite(poseHeading)
+        if (!Double.isFinite(entryX) || !Double.isFinite(entryY) || !Double.isFinite(entryDirection)
             || !Double.isFinite(centerX) || !Double.isFinite(centerY)) {
-            throw new IllegalArgumentException("Circle and pose parameters must be finite.");
+            throw new IllegalArgumentException("Circle and entry parameters must be finite.");
         }
 
-        double dx       = poseX - centerX;
-        double dy       = poseY - centerY;
+        double dx       = entryX - centerX;
+        double dy       = entryY - centerY;
         double distance = Math.hypot(dx, dy);
         if (Math.abs(distance - radius) > GEOMETRY_TOLERANCE) {
             throw new IllegalArgumentException(
-                "Pose (" + poseX + ", " + poseY + ") must lie on circle centered at ("
+                "Entry point (" + entryX + ", " + entryY + ") must lie on circle centered at ("
                     + centerX + ", " + centerY + ") with radius " + radius
             );
         }
 
         // The direction of travel entering the circle must be tangent to it. The circle is driven
         // counter-clockwise, so the tangent is 90 degrees counter-clockwise from the radius.
-        double angleOnCircle = Math.atan2(dy, dx);
-        double tangent       = angleOnCircle + Math.PI / 2.0;
-        double headingDelta  = Math.atan2(
-            Math.sin(poseHeading - tangent),
-            Math.cos(poseHeading - tangent)
+        double angleOnCircle  = Math.atan2(dy, dx);
+        double tangent        = angleOnCircle + Math.PI / 2.0;
+        double directionDelta = Math.atan2(
+            Math.sin(entryDirection - tangent),
+            Math.cos(entryDirection - tangent)
         );
-        if (Math.abs(headingDelta) > GEOMETRY_TOLERANCE) {
+        if (Math.abs(directionDelta) > GEOMETRY_TOLERANCE) {
             throw new IllegalArgumentException(
-                "Pose heading " + poseHeading + " must match circle tangent " + tangent
+                "Entry direction " + entryDirection + " must match circle tangent " + tangent
             );
         }
 
         return angleOnCircle;
     }
 
-    protected static class CircleBuilderAccumulator {
-        public final double initialHeading;
-        public final double headingStep;
-        public final double circleStartAngle;
-        public final double centerX;
-        public final double centerY;
-        public final double radius;
-        public final int    stepCount;
-        public int          stepIndex;
-        public int          lastIndex;
-
-        protected CircleBuilderAccumulator(
-            double initialHeading,
-            double headingStep,
-            double circleStartAngle,
-            double centerX,
-            double centerY,
-            double radius,
-            int    stepCount
-        ) {
-            if (stepCount < MIN_CIRCLE_SEGMENTS * MIN_POINTS_PER_SEGMENT) {
-                throw new IllegalArgumentException(
-                    "stepCount must be at least " + (MIN_CIRCLE_SEGMENTS * MIN_POINTS_PER_SEGMENT) + ": " + stepCount
-                );
-            }
-            this.initialHeading   = initialHeading;
-            this.headingStep      = headingStep;
-            this.circleStartAngle = circleStartAngle;
-            this.centerX          = centerX;
-            this.centerY          = centerY;
-            this.radius           = radius;
-            this.stepCount        = stepCount;
-            this.stepIndex        = 0;
-            this.lastIndex        = -1;
-        }
-
-        protected int advance() {
-            lastIndex = stepIndex;
-            stepIndex = (stepIndex + 1) % stepCount;
-            return stepIndex;
-        }
-
-        protected double heading(int index) {
-            if (index < 0 || stepCount <= index) {
-                throw new IllegalArgumentException(
-                    "index must be in [0, " + (stepCount - 1) + "]: " + index
-                );
-            }
-            return initialHeading + index * headingStep;
-        }
-
-        protected double heading() {
-            return heading(stepIndex);
-        }
-
-        protected double circleAngle(int index) {
-            return circleStartAngle + (heading(index) - initialHeading);
-        }
-
-        protected double circleAngle() {
-            return circleAngle(stepIndex);
-        }
-
-        protected double x(int index) {
-            return centerX + radius * Math.cos(circleAngle(index));
-        }
-
-        protected double x() {
-            return x(stepIndex);
-        }
-
-        protected double y(int index) {
-            return centerY + radius * Math.sin(circleAngle(index));
-        }
-
-        protected double y() {
-            return y(stepIndex);
-        }
-
-        protected double lastX() {
-            return x(lastIndex);
-        }
-
-        protected double lastY() {
-            return y(lastIndex);
-        }
-
-        protected double lastHeading() {
-            return heading(lastIndex);
-        }
-    }
-
+    /**
+     * One arc of a circle as a cubic Bezier segment: { BEZIER, p0, p1, p2, p3 }.
+     *
+     * p0 and p3 are the arc's endpoints on the circle. The middle control points p1 and p2 lie on the
+     * tangents at p0 and p3, at distance k * radius, with k = 4/3 tan(sweep / 4). This is the standard
+     * cubic approximation of a circular arc; for a quarter circle it stays within 0.03% of the radius.
+     *
+     * The caller passes the endpoints explicitly so that neighbouring arcs share them exactly.
+     */
     protected static double[] buildCircleSegment(
-        CircleBuilderAccumulator acc,
-        double                   firstX,
-        double                   firstY,
-        double                   firstHeading,
-        int                      pointsPerSegment
+        double radius,
+        double startX,
+        double startY,
+        double startAngle,
+        double endX,
+        double endY,
+        double endAngle
     ) {
-        // 1 type double + 1 start point (3 doubles) + pointsPerSegment points (3 * pointsPerSegment doubles)
-        double[] segment = new double[1 + (1 + pointsPerSegment) * 3];
-        int      index   = 0;
+        double handle = 4.0 / 3.0 * Math.tan((endAngle - startAngle) / 4.0) * radius;
 
-        segment[index++] = PathType.BEZIER.value;
-        segment[index++] = firstX;
-        segment[index++] = firstY;
-        segment[index++] = firstHeading;
-
-        int pointIndex = index;
-        IntStream.range(0, pointsPerSegment)
-            .forEach(step -> {
-                int base = pointIndex + step * 3;
-                segment[base]     = acc.x();
-                segment[base + 1] = acc.y();
-                segment[base + 2] = acc.heading();
-                acc.advance();
-            });
-
-        return segment;
+        return new double[] {
+            PathType.BEZIER.value,
+            startX,                               startY,
+            startX - handle * Math.sin(startAngle), startY + handle * Math.cos(startAngle),
+            endX   + handle * Math.sin(endAngle),   endY   - handle * Math.cos(endAngle),
+            endX,                                 endY
+        };
     }
 
     public static List<double[]> appendLineSegment(
         List<double[]> segments,
         double         startX,
         double         startY,
-        double         startHeading,
         double         endX,
-        double         endY,
-        double         endHeading
+        double         endY
     ) {
         List<double[]> targetSegments = segments == null ? new ArrayList<>() : segments;
-        targetSegments.add(
-            new double[] {
-                PathType.LINE.value,
-                startX,
-                startY,
-                startHeading,
-                endX,
-                endY,
-                endHeading
-            }
-        );
+        targetSegments.add(new double[] { PathType.LINE.value, startX, startY, endX, endY });
         return targetSegments;
     }
 
+    /**
+     * Append a full counter-clockwise circle as four quarter-circle cubic Bezier segments.
+     *
+     * The circle starts (and ends) where the previous segment ends, or at (startX, startY) travelling
+     * in startDirection if there is no previous segment. The direction of travel there must be tangent
+     * to the circle.
+     */
     public static List<double[]> appendCircleSegments(
         List<double[]> segments,
         double         startX,
         double         startY,
-        double         startHeading,
+        double         startDirection,
         double         centerX,
         double         centerY,
         double         radius
     ) {
-        return appendCircleSegments(
-            segments,
-            startX,
-            startY,
-            startHeading,
-            centerX,
-            centerY,
-            radius,
-            DEFAULT_CIRCLE_SEGMENTS,
-            DEFAULT_POINTS_PER_SEGMENT
-        );
-    }
-
-    public static List<double[]> appendCircleSegments(
-        List<double[]> segments,
-        double         startX,
-        double         startY,
-        double         startHeading,
-        double         centerX,
-        double         centerY,
-        double         radius,
-        int            segmentCount,
-        int            pointsPerSegment
-    ) {
-        if (segmentCount < MIN_CIRCLE_SEGMENTS) {
-            throw new IllegalArgumentException(
-                "segmentCount must be at least " + MIN_CIRCLE_SEGMENTS + ": " + segmentCount
-            );
-        }
-        if (pointsPerSegment < MIN_POINTS_PER_SEGMENT) {
-            throw new IllegalArgumentException(
-                "pointsPerSegment must be at least " + MIN_POINTS_PER_SEGMENT + ": " + pointsPerSegment
-            );
-        }
-
         List<double[]> targetSegments   = segments == null ? new ArrayList<>() : segments;
-        double[]       initialPose      = resolveInitialPose(targetSegments, startX, startY, startHeading);
-        double         firstX           = initialPose[0];
-        double         firstY           = initialPose[1];
-        double         firstHeading     = initialPose[2];
+        double[]       entry            = resolveEntry(targetSegments, startX, startY, startDirection);
         double         circleStartAngle = validateAndComputeStartAngle(
-            firstX,
-            firstY,
-            firstHeading,
+            entry[0],
+            entry[1],
+            entry[2],
             centerX,
             centerY,
             radius
         );
 
-        int                      totalSteps  = segmentCount * pointsPerSegment;
-        double                   headingStep = (2.0 * Math.PI) / totalSteps;
-        CircleBuilderAccumulator acc         = new CircleBuilderAccumulator(
-            firstHeading,
-            headingStep,
-            circleStartAngle,
-            centerX,
-            centerY,
-            radius,
-            totalSteps
-        );
+        // The quarters' endpoints, shared by neighbouring quarters. The first and last are both the
+        // entry point, so the circle closes exactly where it started.
+        double[][] endpoints = IntStream.rangeClosed(0, CIRCLE_SEGMENTS)
+            .mapToObj(index -> (index == 0 || index == CIRCLE_SEGMENTS)
+                ? new double[] { entry[0], entry[1] }
+                : new double[] {
+                    centerX + radius * Math.cos(circleStartAngle + index * CIRCLE_SEGMENT_SWEEP),
+                    centerY + radius * Math.sin(circleStartAngle + index * CIRCLE_SEGMENT_SWEEP)
+                })
+            .toArray(double[][]::new);
 
-        IntStream.range(0, segmentCount)
-            .forEach(segmentIndex -> {
-                double segStartX       = segmentIndex == 0 ? firstX : acc.x();
-                double segStartY       = segmentIndex == 0 ? firstY : acc.y();
-                double segStartHeading = segmentIndex == 0 ? firstHeading : acc.heading();
-                targetSegments.add(buildCircleSegment(acc, segStartX, segStartY, segStartHeading, pointsPerSegment));
-            });
+        IntStream.range(0, CIRCLE_SEGMENTS)
+            .mapToObj(index -> buildCircleSegment(
+                radius,
+                endpoints[index][0],
+                endpoints[index][1],
+                circleStartAngle + index * CIRCLE_SEGMENT_SWEEP,
+                endpoints[index + 1][0],
+                endpoints[index + 1][1],
+                circleStartAngle + (index + 1) * CIRCLE_SEGMENT_SWEEP
+            ))
+            .forEach(targetSegments::add);
 
         return targetSegments;
     }
@@ -385,11 +269,11 @@ public class PathUtils {
             return "null";
         }
 
-        // Points start at index 1 (index 0 is the segment type), 3 values (x, y, heading) each.
+        // Points start at index 1 (index 0 is the segment type), as (x, y) pairs.
         // A plain loop rather than 3-arg IntStream.iterate, which is Java 9+ (the SDK targets Java 8).
         StringJoiner result = new StringJoiner(", ");
-        for (int pointIndex = 0, i = 1; i + 2 < segment.length; pointIndex++, i += 3) {
-            result.add(pointIndex + ":(" + segment[i] + "," + segment[i + 1] + "," + segment[i + 2] + ")");
+        for (int pointIndex = 0, i = 1; i + 1 < segment.length; pointIndex++, i += DOUBLES_PER_POINT) {
+            result.add(pointIndex + ":(" + segment[i] + "," + segment[i + 1] + ")");
         }
         return result.toString();
     }
