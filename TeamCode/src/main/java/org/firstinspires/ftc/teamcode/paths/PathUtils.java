@@ -84,14 +84,17 @@ public class PathUtils {
             );
         }
 
+        // The direction of travel entering the circle must be tangent to it. The circle is driven
+        // counter-clockwise, so the tangent is 90 degrees counter-clockwise from the radius.
         double angleOnCircle = Math.atan2(dy, dx);
+        double tangent       = angleOnCircle + Math.PI / 2.0;
         double headingDelta  = Math.atan2(
-            Math.sin(poseHeading - angleOnCircle),
-            Math.cos(poseHeading - angleOnCircle)
+            Math.sin(poseHeading - tangent),
+            Math.cos(poseHeading - tangent)
         );
         if (Math.abs(headingDelta) > GEOMETRY_TOLERANCE) {
             throw new IllegalArgumentException(
-                "Pose heading " + poseHeading + " must match circle heading " + angleOnCircle
+                "Pose heading " + poseHeading + " must match circle tangent " + tangent
             );
         }
 

@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.algorithm.ForesightConfig;
+import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 
@@ -38,7 +39,7 @@ public class GorillaPedroAutoBot extends AbstractGorillaBot {
         return result;
     }
 
-    Path path = (new PathBuilder(72, 0, 12, 12)).buildPath();
+    Path path = (new PathBuilder(72, 0, 12, 12)).buildPath().facingPoint(new Pose(84, 84));
 
     protected static class PathBuilder {
 
