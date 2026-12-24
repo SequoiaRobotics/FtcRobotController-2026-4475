@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.paths;
+package org.firstinspires.ftc.gorillacoder;
 
 import com.pedropathing.api.Paths;
 import com.pedropathing.paths.Path;
@@ -16,11 +16,11 @@ import java.util.stream.IntStream;
 /**
  * Builds Pedro paths from segment data.
  *
- * Each segment is a double[]: index 0 holds its PathType value, followed by its points as (x, y) pairs.
+ * Each segment is a double[]: index 0 holds its PedroPathType value, followed by its points as (x, y) pairs.
  * Points carry no heading: the direction of travel comes from the curve itself, and where the robot
  * faces is set on the built Path (tangent(), constant(), facingPoint(), ...).
  */
-public class PathUtils {
+public class PedroPathUtils {
 
     public static final int       DOUBLES_PER_POINT       = 2;
 
@@ -30,7 +30,7 @@ public class PathUtils {
 
     protected static final double GEOMETRY_TOLERANCE      = 1e-3;
 
-    protected PathUtils() {
+    protected PedroPathUtils() {
     }
 
     protected static double[][] toArray(List<double[]> segments) {
@@ -138,7 +138,7 @@ public class PathUtils {
         double handle = 4.0 / 3.0 * Math.tan((endAngle - startAngle) / 4.0) * radius;
 
         return new double[] {
-            PathType.BEZIER.value,
+            PedroPathType.BEZIER.value,
             startX,                               startY,
             startX - handle * Math.sin(startAngle), startY + handle * Math.cos(startAngle),
             endX   + handle * Math.sin(endAngle),   endY   - handle * Math.cos(endAngle),
@@ -154,7 +154,7 @@ public class PathUtils {
         double         endY
     ) {
         List<double[]> targetSegments = segments == null ? new ArrayList<>() : segments;
-        targetSegments.add(new double[] { PathType.LINE.value, startX, startY, endX, endY });
+        targetSegments.add(new double[] { PedroPathType.LINE.value, startX, startY, endX, endY });
         return targetSegments;
     }
 
@@ -285,9 +285,9 @@ public class PathUtils {
 
         double[][] pathMatrix = toArray(data);
         Path[]     paths      = Arrays.stream(pathMatrix)
-            .map(segmentData -> PathType.fromValue(segmentData[0]).create(segmentData))
+            .map(segmentData -> PedroPathType.fromValue(segmentData[0]).create(segmentData))
             .toArray(Path[]::new);
 
         return Paths.path(paths);
     }
-} // class PathUtils
+} // class PedroPathUtils

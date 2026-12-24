@@ -7,7 +7,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import org.firstinspires.ftc.gorillacoder.AbstractBasicBot;
 import org.firstinspires.ftc.gorillacoder.BotTask;
 import org.firstinspires.ftc.gorillacoder.PedroPathingAutoTask;
-import org.firstinspires.ftc.teamcode.paths.PathUtils;
+import org.firstinspires.ftc.gorillacoder.PedroPathUtils;
 import org.firstinspires.ftc.teamcode.pedro.GorillaGobildaWoodFloorDriveConstants;
 
 import java.util.ArrayList;
@@ -110,16 +110,16 @@ public class GorillaPedroAutoBot extends AbstractGorillaBot {
          * started.
          */
         protected List<double[]> buildPathData() {
-            List<double[]> data = new ArrayList<>(1 + PathUtils.CIRCLE_SEGMENTS);
+            List<double[]> data = new ArrayList<>(1 + PedroPathUtils.CIRCLE_SEGMENTS);
 
-            PathUtils.appendLineSegment(
+            PedroPathUtils.appendLineSegment(
                 data,
                 startX,
                 startY,
                 circleStartX,
                 circleStartY
             );
-            return PathUtils.appendCircleSegments(
+            return PedroPathUtils.appendCircleSegments(
                 data,
                 circleStartX,
                 circleStartY,
@@ -131,7 +131,7 @@ public class GorillaPedroAutoBot extends AbstractGorillaBot {
         }
 
         public Path buildPath() {
-            return PathUtils.buildPath(buildPathData());
+            return PedroPathUtils.buildPath(buildPathData());
         }
     } // static class athBuilder
 

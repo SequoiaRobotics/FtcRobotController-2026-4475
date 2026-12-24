@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.paths;
+package org.firstinspires.ftc.gorillacoder;
 
 import com.pedropathing.api.Paths;
 import com.pedropathing.math.Pose;
@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-public enum PathType {
+public enum PedroPathType {
     LINE(0.0) {
         @Override
         public Path create(double[] segmentData) {
@@ -48,17 +48,17 @@ public enum PathType {
     };
 
     public final double               value;
-    private static final Map<Double, PathType> BY_VALUE = Arrays.stream(values())
+    private static final Map<Double, PedroPathType> BY_VALUE = Arrays.stream(values())
         .collect(Collectors.toMap(type -> type.value, type -> type));
 
-    private PathType(double value) {
+    private PedroPathType(double value) {
         this.value = value;
     }
 
-    public static PathType fromValue(double value) {
-        PathType type = BY_VALUE.get(value);
+    public static PedroPathType fromValue(double value) {
+        PedroPathType type = BY_VALUE.get(value);
         if (type == null) {
-            throw new IllegalArgumentException("Unknown PathType value: " + value);
+            throw new IllegalArgumentException("Unknown PedroPathType value: " + value);
         }
         return type;
     }
@@ -72,7 +72,7 @@ public enum PathType {
         if (segmentData.length < 1) {
             throw new IllegalArgumentException("Segment data must include a leading path type.");
         }
-        // Index 0 holds the PathType value; remaining entries must be complete (x, y) pairs.
+        // Index 0 holds the PedroPathType value; remaining entries must be complete (x, y) pairs.
         int poseTotal = (segmentData.length - 1) / 2;
         if (poseTotal * 2 != segmentData.length - 1) {
             throw new IllegalArgumentException(
@@ -86,4 +86,4 @@ public enum PathType {
             })
             .toArray(Pose[]::new);
     }
-} // enum PathType
+} // enum PedroPathType
