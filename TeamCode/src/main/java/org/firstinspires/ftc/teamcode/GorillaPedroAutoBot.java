@@ -17,6 +17,9 @@ import java.util.List;
 @Autonomous( name="Gorilla Pedro Auto", preselectTeleOp = "GorillaBot")
 public class GorillaPedroAutoBot extends AbstractGorillaBot {
 
+    // Maximum speed, as a fraction of full speed, when following the path.
+    public static final double MAX_SPEED = 0.33;
+
     protected AbstractBasicBot configureBot() {
         super.configureBot();
 
@@ -30,14 +33,20 @@ public class GorillaPedroAutoBot extends AbstractGorillaBot {
     protected List<BotTask<AbstractBasicBot>> getTasks() {
         List<BotTask<AbstractBasicBot>> result = super.getTasks();
 
+        // The follower reads the Pinpoint itself. A second reader only costs loop time.
+        result.remove(pinpointTask);
         result.add(pedroTask);
 
         return result;
     }
 
     // Start midway along the red wall (0, 72), facing the center of the field (heading 0), drive
-    // forward 18 inches, then circle with a 12 inch radius.
-    Path path = (new PathBuilder(0, 72, 0, 18, 12)).buildPath().facingPoint(new Pose(84, 84));
+    // forward 18 inches, then circle with a 12 inch radius. The speed cap is a path modifier: it
+    // applies only while this path is followed. See https://pedropathing.com/docs/pathing/guide/modifiers
+    Path path = (new PathBuilder(0, 72, 0, 18, 12))
+        .buildPath()
+        .facingPoint(new Pose(84, 84))
+        .with(GorillaGobildaWoodFloorDriveConstants.foresightConfig.maxPathSpeed.at(MAX_SPEED));
 
     protected static class PathBuilder {
 

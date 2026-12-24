@@ -26,15 +26,35 @@ public class PedroPathingAutoTask<OpModeT extends AbstractOpMode<OpModeT>> exten
 
         super.run();
         this.follower.update();
+        logPose();
 
         return this;
+    }
+
+    /**
+     * Log the follower's pose, the closest point on the path (the target), and the progress along
+     * the path. Heading is in degrees. Use this to compare the path the follower thinks the bot
+     * drove with the path the bot actually drove on the floor.
+     */
+    protected void logPose() {
+        Pose pose    = follower.pose();
+        Pose closest = follower.closestPose();
+        RobotLog.ii(
+            AbstractOpMode.GORILLA_CORE,
+            "PedroPose busy=%b pose=(%.2f, %.2f, %.1f) closest=(%.2f, %.2f, %.1f) completion=%.3f remaining=%.2f",
+            follower.isBusy(),
+            pose.x(), pose.y(), Math.toDegrees(pose.heading()),
+            closest.x(), closest.y(), Math.toDegrees(closest.heading()),
+            follower.completion(),
+            follower.remainingDistance()
+        );
     }
 
     @Override
     public PedroPathingAutoTask<OpModeT> init() {
         RobotLog.ii(AbstractOpMode.GORILLA_CORE, "PedroPathingAutoTask init: start");
         super.init();
-        this.frequencyMillis(10); // update the follower every 10ms, 100/second
+        this.frequencyMillis(15); // update the follower every 15ms, about 67/second
 
         follower.setPose(this.startPose);
 
