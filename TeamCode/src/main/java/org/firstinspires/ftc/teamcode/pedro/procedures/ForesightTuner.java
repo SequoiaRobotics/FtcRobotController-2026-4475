@@ -634,7 +634,7 @@ class HeadingTuner extends TuningOpMode<Double> {
     private double lastTime = 0.0;
 
     public HeadingTuner(Function<HardwareMap, Localizer> localizerFunction, Function<HardwareMap, Drivetrain> drivetrainFunction) {
-        super("Heading Tuner", "A tuner for finding the Heading Tuning Coefficients using system identification. This will spin the robot in place for a couple seconds.", false);
+        super("Heading Tuner", "A tuner for finding the Heading GorillaGobildaBotTuning Coefficients using system identification. This will spin the robot in place for a couple seconds.", false);
         this.localizerFunction = localizerFunction;
         this.drivetrainFunction = drivetrainFunction;
     }

@@ -11,7 +11,7 @@ import org.firstinspires.ftc.teamcode.pedro.procedures.MecanumTuner;
 import org.firstinspires.ftc.teamcode.pedro.procedures.PinpointTuner;
 import org.firstinspires.ftc.teamcode.pedro.procedures.Tests;
 
-public class Tuning {
+public class GorillaGobildaBotTuning {
 
     @Tuner
     public static Procedure mecanumTuner() {
@@ -33,4 +33,4 @@ public class Tuning {
         return new Tests(hardwareMap -> new Mecanum(hardwareMap, Constants.drivetrainConfig), (hardwareMap -> new PinpointLocalizer(hardwareMap, Constants.localizerConfig)), () -> new Foresight(Constants.foresightConfig));
     }
 
-} // class Tuning
+} // class GorillaGobildaBotTuning
