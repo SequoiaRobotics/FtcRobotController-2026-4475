@@ -25,12 +25,12 @@ public class GorillaGobildaBotTuning {
 
     @Tuner
     public static Procedure foresightTuner() {
-        return new ForesightTuner((hardwareMap) -> new PinpointLocalizer(hardwareMap, Constants.localizerConfig), (hardwareMap) -> new Mecanum(hardwareMap, Constants.drivetrainConfig));
+        return new ForesightTuner((hardwareMap) -> new PinpointLocalizer(hardwareMap, GorillaGobildaFTCMatDriveConstants.pinpointConfig), (hardwareMap) -> new Mecanum(hardwareMap, GorillaGobildaFTCMatDriveConstants.drivetrainConfig));
     }
 
     @Tuner
     public static Procedure tests() {
-        return new Tests(hardwareMap -> new Mecanum(hardwareMap, Constants.drivetrainConfig), (hardwareMap -> new PinpointLocalizer(hardwareMap, Constants.localizerConfig)), () -> new Foresight(Constants.foresightConfig));
+        return new Tests(hardwareMap -> new Mecanum(hardwareMap, GorillaGobildaFTCMatDriveConstants.drivetrainConfig), (hardwareMap -> new PinpointLocalizer(hardwareMap, GorillaGobildaFTCMatDriveConstants.pinpointConfig)), () -> new Foresight(GorillaGobildaFTCMatDriveConstants.foresightConfig));
     }
 
 } // class GorillaGobildaBotTuning
