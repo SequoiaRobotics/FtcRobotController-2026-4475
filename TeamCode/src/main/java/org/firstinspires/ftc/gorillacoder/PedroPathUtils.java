@@ -14,18 +14,20 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
- * Builds Pedro paths from segment data.
+ * Pedro path utility functions
  *
+ * Represent Paths as a List of segments.
  * Each segment is a double[]: index 0 holds its PedroPathType value, followed by its points as (x, y) pairs.
- * Points carry no heading: the direction of travel comes from the curve itself, and where the robot
- * faces is set on the built Path (tangent(), constant(), facingPoint(), ...).
+ * Points carry no heading, Pedro computes the heading through each point.
+ * Robot bearing through the path is defined by Pedros "interpolation" functions.
  */
 public class PedroPathUtils {
 
     public static final int       DOUBLES_PER_POINT       = 2;
 
-    // A circle is always built from four quarter-circle cubic Bezier segments.
+    // A circle is defined by four quarter-circle cubic Bezier segments.
     public static final int       CIRCLE_SEGMENTS         = 4;
+
     protected static final double CIRCLE_SEGMENT_SWEEP    = Math.PI / 2.0;
 
     protected static final double GEOMETRY_TOLERANCE      = 1e-3;
@@ -45,8 +47,8 @@ public class PedroPathUtils {
     /**
      * Where the next segment starts, and the direction of travel there, as { x, y, direction }.
      *
-     * With no previous segment, this is the given start. Otherwise it is the end of the last segment,
-     * travelling in the direction of its last two points (the end tangent of a line or Bezier curve).
+     * With no previous segment, this is the given start. Otherwise, it is the end of the last segment,
+     * traveling in the direction of its last two points (the end tangent of a line or Bézier curve).
      */
     protected static double[] resolveEntry(
         List<double[]> segments,
@@ -124,7 +126,7 @@ public class PedroPathUtils {
      * tangents at p0 and p3, at distance k * radius, with k = 4/3 tan(sweep / 4). This is the standard
      * cubic approximation of a circular arc; for a quarter circle it stays within 0.03% of the radius.
      *
-     * The caller passes the endpoints explicitly so that neighbouring arcs share them exactly.
+     * The caller passes the endpoints explicitly so that neighboring arcs share them exactly.
      */
     protected static double[] buildCircleSegment(
         double radius,
@@ -161,7 +163,7 @@ public class PedroPathUtils {
     /**
      * Append a full counter-clockwise circle as four quarter-circle cubic Bezier segments.
      *
-     * The circle starts (and ends) where the previous segment ends, or at (startX, startY) travelling
+     * The circle starts (and ends) where the previous segment ends, or at (startX, startY) traveling
      * in startDirection if there is no previous segment. The direction of travel there must be tangent
      * to the circle.
      */
@@ -185,7 +187,7 @@ public class PedroPathUtils {
             radius
         );
 
-        // The quarters' endpoints, shared by neighbouring quarters. The first and last are both the
+        // The quarters' endpoints, shared by neighboring quarters. The first and last are both the
         // entry point, so the circle closes exactly where it started.
         double[][] endpoints = IntStream.rangeClosed(0, CIRCLE_SEGMENTS)
             .mapToObj(index -> (index == 0 || index == CIRCLE_SEGMENTS)
@@ -201,7 +203,7 @@ public class PedroPathUtils {
                 radius,
                 endpoints[index][0],
                 endpoints[index][1],
-                circleStartAngle + index * CIRCLE_SEGMENT_SWEEP,
+                circleStartAngle + index       * CIRCLE_SEGMENT_SWEEP,
                 endpoints[index + 1][0],
                 endpoints[index + 1][1],
                 circleStartAngle + (index + 1) * CIRCLE_SEGMENT_SWEEP
@@ -232,7 +234,30 @@ public class PedroPathUtils {
         }
     }
 
-    public static void printJavaForPathData(Writer out, List<double[]> data) throws IOException {
+    protected static String renderSegment(double[] segment) {
+        if (segment == null) {
+            return "null";
+        }
+
+        // Points start at index 1 (index 0 is the segment type), as (x, y) pairs.
+        // A plain loop rather than 3-arg IntStream.iterate, which is Java 9+ (the SDK targets Java 8).
+        StringJoiner result = new StringJoiner(", ");
+        for (int pointIndex = 0, i = 1; i + 1 < segment.length; pointIndex++, i += DOUBLES_PER_POINT) {
+            result.add(pointIndex + ":(" + segment[i] + "," + segment[i + 1] + ")");
+        }
+        return result.toString();
+    }
+
+    /**
+     * Print Path segments as a java double[][].
+     *
+     * Rather than building path data at startup, it can be generated as Java code, saving a bit of time at startup.
+     *
+     * @param out - where to write the output
+     * @param data - path definition as a List<double[]>
+     * @throws IOException if the Writer fails to write
+     */
+    public static void printPathDataAsJava(Writer out, List<double[]> data) throws IOException {
         if (out == null) {
             throw new IllegalArgumentException("Writer must not be null.");
         }
@@ -264,20 +289,11 @@ public class PedroPathUtils {
         out.write(lineEnd);
     }
 
-    protected static String renderSegment(double[] segment) {
-        if (segment == null) {
-            return "null";
-        }
-
-        // Points start at index 1 (index 0 is the segment type), as (x, y) pairs.
-        // A plain loop rather than 3-arg IntStream.iterate, which is Java 9+ (the SDK targets Java 8).
-        StringJoiner result = new StringJoiner(", ");
-        for (int pointIndex = 0, i = 1; i + 1 < segment.length; pointIndex++, i += DOUBLES_PER_POINT) {
-            result.add(pointIndex + ":(" + segment[i] + "," + segment[i + 1] + ")");
-        }
-        return result.toString();
-    }
-
+    /**
+     * Build a Pedro Path from a sequence of segments defined as a List<double[]>.
+     * @param data - path definition as a List<double[]>, one PedroPathType segment per entry; must not be null or empty
+     * @return the Pedro Path
+     */
     public static Path buildPath(List<double[]> data) {
         if (data == null || data.isEmpty()) {
             throw new IllegalArgumentException("Path data must not be null or empty.");

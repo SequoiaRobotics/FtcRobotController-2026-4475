@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.util.RobotLog;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
-import org.firstinspires.ftc.teamcode.pedro.GorillaGobildaWoodFloorDriveConstants;
+import org.firstinspires.ftc.teamcode.pedro.GorillaGobildaFTCMatDriveConstants;
 
 // GobildaPinpointTask manages Gobilda Pinpoint
 @SuppressWarnings("unused")
@@ -41,13 +41,13 @@ public class GobildaPinpointTask<OpModeT extends AbstractOpMode<OpModeT>> extend
         pinpoint = opMode.hardwareMap.get(GoBildaPinpointDriver.class, "pinpoint");
 
         pinpoint.setOffsets(
-            GorillaGobildaWoodFloorDriveConstants.pinpointConfig.xPodOffset.get(),
-            GorillaGobildaWoodFloorDriveConstants.pinpointConfig.yPodOffset.get(),
-            GorillaGobildaWoodFloorDriveConstants.pinpointConfig.offsetUnits.get()
+            GorillaGobildaFTCMatDriveConstants.pinpointConfig.xPodOffset.get(),
+            GorillaGobildaFTCMatDriveConstants.pinpointConfig.yPodOffset.get(),
+            GorillaGobildaFTCMatDriveConstants.pinpointConfig.offsetUnits.get()
         );
 
         pinpoint.setEncoderResolution(
-            GorillaGobildaWoodFloorDriveConstants.pinpointConfig.podType.get()
+            GorillaGobildaFTCMatDriveConstants.pinpointConfig.podType.get()
         );
 
         /*
@@ -56,8 +56,8 @@ public class GobildaPinpointTask<OpModeT extends AbstractOpMode<OpModeT>> extend
          * you move the robot to the left.
          */
         pinpoint.setEncoderDirections(
-            GorillaGobildaWoodFloorDriveConstants.pinpointConfig.xPodDirection.get(),
-            GorillaGobildaWoodFloorDriveConstants.pinpointConfig.yPodDirection.get()
+            GorillaGobildaFTCMatDriveConstants.pinpointConfig.xPodDirection.get(),
+            GorillaGobildaFTCMatDriveConstants.pinpointConfig.yPodDirection.get()
         );
 
         /*

@@ -3,15 +3,12 @@ package org.firstinspires.ftc.teamcode;
 import static org.firstinspires.ftc.robotcore.external.navigation.AngleUnit.DEGREES;
 import static org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit.INCH;
 
-import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
-
 import org.firstinspires.ftc.gorillacoder.AbstractBasicBot;
 import org.firstinspires.ftc.gorillacoder.BotTask;
 import org.firstinspires.ftc.gorillacoder.GobildaPinpointTask;
 import org.firstinspires.ftc.gorillacoder.PedroPathingAutoTask;
 import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
-import org.firstinspires.ftc.teamcode.pedro.GorillaGobildaWoodFloorDriveConstants;
 
 import java.util.ArrayList;
 import java.util.List;

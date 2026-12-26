@@ -227,32 +227,32 @@ public abstract class AbstractOpMode<OpModeT extends OpMode> extends OpMode {
         if (null == task) return;
 
         long now = System.currentTimeMillis();
-        RobotLog.ii(GORILLA_CORE,
-                "%s.loop() start: task:%s now:%d nextRun:%d ",
-                getClass().getSimpleName(), task.getClass().getSimpleName(),
-                now, task.nextRunMillis()
-        );
+//        RobotLog.ii(GORILLA_CORE,
+//                "%s.loop() start: task:%s now:%d nextRun:%d ",
+//                getClass().getSimpleName(), task.getClass().getSimpleName(),
+//                now, task.nextRunMillis()
+//        );
         if (task.nextRunMillis() < now) {
-            long nextRun0 = task.nextRunMillis();
+//            long nextRun0 = task.nextRunMillis();
             task.nextRunMillis(now);
-            RobotLog.ii(GORILLA_CORE,
-                    "%s.loop() task %s under run. now:%d task next was %d reset to %d",
-                    getClass().getSimpleName(), task.getClass().getSimpleName(),
-                    now, nextRun0, task.nextRunMillis()
-            );
+//            RobotLog.ii(GORILLA_CORE,
+//                    "%s.loop() task %s under run. now:%d task next was %d reset to %d",
+//                    getClass().getSimpleName(), task.getClass().getSimpleName(),
+//                    now, nextRun0, task.nextRunMillis()
+//            );
         }
-        RobotLog.ii(GORILLA_CORE, "%s.loop %15s waiting: delta:%d now:%d until:%d",
-                getClass().getSimpleName(), task.getClass().getSimpleName(),
-                task.nextRunMillis() - now, now, task.nextRunMillis());
+//        RobotLog.ii(GORILLA_CORE, "%s.loop %15s waiting: delta:%d now:%d until:%d",
+//                getClass().getSimpleName(), task.getClass().getSimpleName(),
+//                task.nextRunMillis() - now, now, task.nextRunMillis());
         sleepUntil(GORILLA_CORE, "loop waiting for next run", task.nextRunMillis());
-        RobotLog.ii(GORILLA_CORE, "%s.loop %15s at %d: running task at %d",
-                getClass().getSimpleName(), task.getClass().getSimpleName(), now, task.nextRunMillis());
+//        RobotLog.ii(GORILLA_CORE, "%s.loop %15s at %d: running task at %d",
+//                getClass().getSimpleName(), task.getClass().getSimpleName(), now, task.nextRunMillis());
         task.run();
         task.nextRunMillis(task.nextRunMillis() + task.frequencyMillis());
         tasks.add(task);
-        RobotLog.ii(GORILLA_CORE, "%s.loop %15s at %d: done nextRun:%d frequency:%d",
-                getClass().getSimpleName(), task.getClass().getSimpleName(),
-                now, task.nextRunMillis(), task.frequencyMillis());
+//        RobotLog.ii(GORILLA_CORE, "%s.loop %15s at %d: done nextRun:%d frequency:%d",
+//                getClass().getSimpleName(), task.getClass().getSimpleName(),
+//                now, task.nextRunMillis(), task.frequencyMillis());
     }
 
     @Override

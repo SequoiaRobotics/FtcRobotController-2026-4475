@@ -12,18 +12,15 @@ import com.pedropathing.math.Vector2D;
 import com.pedropathing.revhub.drivetrains.Mecanum;
 import com.pedropathing.revhub.drivetrains.MecanumConfig;
 import com.pedropathing.revhub.localizers.OTOSConfig;
-import com.pedropathing.revhub.localizers.OTOSLocalizer;
 import com.pedropathing.revhub.localizers.PinpointConfig;
 import com.pedropathing.revhub.localizers.PinpointLocalizer;
-import com.pedropathing.tuning.autotune.Procedure;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.teamcode.pedro.procedures.Tests;
 
-public class GorillaGobildaWoodFloorDriveConstants {
+public class GorillaGobildaFTCMatDriveConstants {
 
     public static MecanumConfig drivetrainConfig = new MecanumConfig(
         config -> {
@@ -96,4 +93,4 @@ public class GorillaGobildaWoodFloorDriveConstants {
             new Foresight(foresightConfig)
         );
     }
-} // class GorillaGobildaWoodFloorDriveConstants
+} // class GorillaGobildaFTCMatDriveConstants

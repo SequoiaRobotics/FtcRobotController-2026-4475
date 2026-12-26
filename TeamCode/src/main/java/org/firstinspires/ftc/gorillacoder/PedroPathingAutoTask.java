@@ -5,10 +5,18 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.util.RobotLog;
 
+/**
+ * A PedroPathingAutoTask will follow a Pedro Path.
+ *
+ * PedroPathingAutoTask subsumes GobildaPinpointTask.
+ * An OpMode should disable the GobildaPinpointTask while a PedroPathingAutoTask is enabled.
+ *
+ * @param <OpModeT>
+ */
 public class PedroPathingAutoTask<OpModeT extends AbstractOpMode<OpModeT>> extends AbstractOpMode.AbstractOpModeTask<OpModeT> {
-    public PedroPathingAutoTask(Follower follower, Path path) {
+    public PedroPathingAutoTask(Follower follower, Pose startPose, Path path) {
         this.follower        = follower;
-        this.startPose       = path.get(0);
+        this.startPose       = startPose;
         this.path            = path;
     }
 
@@ -54,7 +62,7 @@ public class PedroPathingAutoTask<OpModeT extends AbstractOpMode<OpModeT>> exten
     public PedroPathingAutoTask<OpModeT> init() {
         RobotLog.ii(AbstractOpMode.GORILLA_CORE, "PedroPathingAutoTask init: start");
         super.init();
-        this.frequencyMillis(15); // update the follower every 15ms, about 67/second
+        this.frequencyMillis(25); // update the follower every 25ms, about 40/second
 
         follower.setPose(this.startPose);
 
@@ -66,6 +74,6 @@ public class PedroPathingAutoTask<OpModeT extends AbstractOpMode<OpModeT>> exten
 
     protected Pose     startPose;
 
-    protected Path path;
+    protected Path     path;
 
 } // class PedroPathingAutoTask
