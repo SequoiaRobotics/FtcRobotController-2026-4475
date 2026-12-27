@@ -13,22 +13,22 @@ import org.firstinspires.ftc.teamcode.pedro.procedures.Tests;
 
 public class GorillaGobildaBotTuning {
 
-    @Tuner
+    @Tuner(name="Gorilla Gobilda Bot Mecanum Tuner")
     public static Procedure mecanumTuner() {
         return new MecanumTuner();
     }
 
-    @Tuner
+    @Tuner(name="Gorilla Gobilda Bot Pinpoint Tuner")
     public static Procedure pinpointTuner() {
         return new PinpointTuner();
     }
 
-    @Tuner
+    @Tuner(name="Gorilla Gobilda Bot Foresight Tuner")
     public static Procedure foresightTuner() {
         return new ForesightTuner((hardwareMap) -> new PinpointLocalizer(hardwareMap, GorillaGobildaFTCMatDriveConstants.pinpointConfig), (hardwareMap) -> new Mecanum(hardwareMap, GorillaGobildaFTCMatDriveConstants.drivetrainConfig));
     }
 
-    @Tuner
+    @Tuner(name="Gorilla Gobilda Bot Tests")
     public static Procedure tests() {
         return new Tests(hardwareMap -> new Mecanum(hardwareMap, GorillaGobildaFTCMatDriveConstants.drivetrainConfig), (hardwareMap -> new PinpointLocalizer(hardwareMap, GorillaGobildaFTCMatDriveConstants.pinpointConfig)), () -> new Foresight(GorillaGobildaFTCMatDriveConstants.foresightConfig));
     }
