@@ -393,7 +393,11 @@ public class FTCDrivebotAS extends LinearOpMode {
 
 
                 // ============== FLYWHEEL CONTROLS ============== //
-
+                /*
+                Make 2 buttons for indexing, one for normal speed during intake and another 
+                slower one for while balls are being shot so flywheel can regain speed after every shot ball,
+                then also decrease flywheel speed overall
+                */
                 // Square: Toggle flywheel (GAMEPAD 1)
                 if (gamepad1.squareWasPressed()) {
                     turretOn = !turretOn;
@@ -409,7 +413,7 @@ public class FTCDrivebotAS extends LinearOpMode {
                 if (gamepad1.circleWasPressed()) {
                     blockerOpen = !blockerOpen;
                 }
-
+//****************************************** EDIT OPENBLOCKER FUNCTION TO DEFAULT AT 45 DEG, FULLY BLOCKING *******************************
                 if (blockerOpen) {
                     turret.openBlocker();
                 } else {
